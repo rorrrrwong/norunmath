@@ -1,0 +1,207 @@
+import { describe, expect, it } from 'vitest';
+import {
+  computeExpensePaidCents,
+  computeExpenseSharesCents,
+  computeTripSummary,
+  distributeByWeights,
+  validateExpense,
+} from './finance';
+import type { Expense, TripData } from '../types';
+
+describe('distributeByWeights', () => {
+  it('handles indivisible amounts cleanly (100.00 / 3)', () => {
+    const shares = distributeByWeights(10000, [
+      { participantId: 'a', weight: 1 },
+      { participantId: 'b', weight: 1 },
+      { participantId: 'c', weight: 1 },
+    ]);
+    expect(shares).toEqual({ a: 3334, b: 3333, c: 3333 });
+    expect(shares.a + shares.b + shares.c).toBe(10000);
+  });
+
+  it('distributes weighted remainders by largest remainder', () => {
+    const shares = distributeByWeights(1000, [
+      { participantId: 'a', weight: 1 },
+      { participantId: 'b', weight: 2 },
+      { participantId: 'c', weight: 1.5 },
+    ]);
+    expect(shares.a + shares.b + shares.c).toBe(1000);
+    expect(shares).toEqual({ a: 222, b: 445, c: 333 });
+  });
+});
+
+describe('expense split modes and multi-currency', () => {
+  const baseExpense: Expense = {
+    id: 'e1',
+    description: 'Sushi Dinner',
+    date: '2026-12-03',
+    amount: 10000, // 10,000 JPY
+    currency: 'JPY',
+    exchangeRate: 0.052, // 520.00 HKD = 52000 cents
+    payers: [{ participantId: 'alice', amount: 10000 }],
+    splitMode: 'equal',
+    splits: [
+      { participantId: 'alice', included: true },
+      { participantId: 'bob', included: true },
+      { participantId: 'carol', included: true },
+    ],
+    createdAt: '2026-12-03T00:00:00Z',
+    updatedAt: '2026-12-03T00:00:00Z',
+  };
+
+  it('computes equal split in default currency cents', () => {
+    const shares = computeExpenseSharesCents(baseExpense);
+    expect(shares.alice + shares.bob + shares.carol).toBe(52000);
+    expect(shares).toEqual({ alice: 17334, bob: 17333, carol: 17333 });
+  });
+
+  it('computes percentage split and validates 100% total', () => {
+    const exp: Expense = {
+      ...baseExpense,
+      splitMode: 'percentage',
+      splits: [
+        { participantId: 'alice', included: true, percentage: 50 },
+        { participantId: 'bob', included: true, percentage: 30 },
+        { participantId: 'carol', included: true, percentage: 20 },
+      ],
+    };
+    expect(validateExpense(exp)).toBeNull();
+    expect(computeExpenseSharesCents(exp)).toEqual({
+      alice: 26000,
+      bob: 15600,
+      carol: 10400,
+    });
+
+    const invalidPct: Expense = {
+      ...exp,
+      splits: [
+        { participantId: 'alice', included: true, percentage: 50 },
+        { participantId: 'bob', included: true, percentage: 30 },
+        { participantId: 'carol', included: true, percentage: 10 },
+      ],
+    };
+    expect(validateExpense(invalidPct)).toContain('100%');
+  });
+
+  it('computes exact split in both trip currency and expense currency', () => {
+    const exactTrip: Expense = {
+      ...baseExpense,
+      splitMode: 'exact',
+      exactCurrency: 'trip',
+      splits: [
+        { participantId: 'alice', included: true, exactAmount: 200 },
+        { participantId: 'bob', included: true, exactAmount: 200 },
+        { participantId: 'carol', included: true, exactAmount: 120 },
+      ],
+    };
+    expect(validateExpense(exactTrip)).toBeNull();
+    expect(computeExpenseSharesCents(exactTrip)).toEqual({
+      alice: 20000,
+      bob: 20000,
+      carol: 12000,
+    });
+
+    const exactExpense: Expense = {
+      ...baseExpense,
+      splitMode: 'exact',
+      exactCurrency: 'expense',
+      splits: [
+        { participantId: 'alice', included: true, exactAmount: 5000 },
+        { participantId: 'bob', included: true, exactAmount: 3000 },
+        { participantId: 'carol', included: true, exactAmount: 2000 },
+      ],
+    };
+    expect(validateExpense(exactExpense)).toBeNull();
+    expect(computeExpenseSharesCents(exactExpense)).toEqual({
+      alice: 26000,
+      bob: 15600,
+      carol: 10400,
+    });
+  });
+
+  it('handles multi-payer conversion without rounding drift', () => {
+    const multiPayer: Expense = {
+      ...baseExpense,
+      amount: 100,
+      exchangeRate: 0.3333, // 3333 cents
+      payers: [
+        { participantId: 'alice', amount: 50 },
+        { participantId: 'bob', amount: 50 },
+      ],
+    };
+    const paid = computeExpensePaidCents(multiPayer);
+    expect(paid.alice + paid.bob).toBe(3333);
+  });
+});
+
+describe('computeTripSummary & greedy settlement', () => {
+  it('balances debits and credits to zero and minimizes transactions', () => {
+    const trip: TripData = {
+      version: 1,
+      tripName: 'Tokyo 2026',
+      defaultCurrency: 'HKD',
+      participants: [
+        { id: 'a', name: 'Alice' },
+        { id: 'b', name: 'Bob' },
+        { id: 'c', name: 'Carol' },
+      ],
+      expenses: [
+        {
+          id: 'e1',
+          description: 'Hotel',
+          date: '2026-12-01',
+          amount: 300,
+          currency: 'HKD',
+          exchangeRate: 1,
+          payers: [{ participantId: 'a', amount: 300 }],
+          splitMode: 'equal',
+          splits: [
+            { participantId: 'a', included: true },
+            { participantId: 'b', included: true },
+            { participantId: 'c', included: true },
+          ],
+          createdAt: '2026-12-01T00:00:00Z',
+          updatedAt: '2026-12-01T00:00:00Z',
+        },
+        {
+          id: 'e2',
+          description: 'Trains',
+          date: '2026-12-02',
+          amount: 150,
+          currency: 'HKD',
+          exchangeRate: 1,
+          payers: [{ participantId: 'b', amount: 150 }],
+          splitMode: 'equal',
+          splits: [
+            { participantId: 'a', included: true },
+            { participantId: 'b', included: true },
+            { participantId: 'c', included: true },
+          ],
+          createdAt: '2026-12-02T00:00:00Z',
+          updatedAt: '2026-12-02T00:00:00Z',
+        },
+      ],
+      updatedAt: '2026-12-02T00:00:00Z',
+    };
+
+    const summary = computeTripSummary(trip);
+    expect(summary.totalTripSpendCents).toBe(45000);
+    const netSum = summary.participantSummaries.reduce(
+      (sum, p) => sum + p.netBalanceCents,
+      0
+    );
+    expect(netSum).toBe(0);
+
+    // Each owes 150. Alice paid 300 (+150), Bob paid 150 (0), Carol paid 0 (-150)
+    // Minimum transactions: 1 (Carol pays Alice 150.00)
+    expect(summary.settlements).toEqual([
+      {
+        fromId: 'c',
+        fromName: 'Carol',
+        toId: 'a',
+        toName: 'Alice',
+        amountCents: 15000,
+      },
+    ]);
+  });
+});
