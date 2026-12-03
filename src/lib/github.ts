@@ -19,7 +19,6 @@ function decodeBase64Utf8(base64: string): string {
 function buildAuthHeaders(token?: string): Record<string, string> {
   const headers: Record<string, string> = {
     Accept: 'application/vnd.github+json',
-    'Cache-Control': 'no-cache',
   };
   if (token && token.trim()) {
     headers.Authorization = `Bearer ${token.trim()}`;
