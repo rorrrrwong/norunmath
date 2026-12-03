@@ -1,0 +1,100 @@
+name: Update Trip Data
+
+on:
+  workflow_dispatch:
+    inputs:
+      trip_id:
+        description: 'SHA-256 trip_id (64 lowercase hex chars)'
+        required: true
+        type: string
+      encrypted_payload:
+        description: 'JSON string containing salt, iv, and ciphertext'
+        required: true
+        type: string
+
+concurrency:
+  group: trip-db-${{ inputs.trip_id }}
+  cancel-in-progress: false
+  queue: max
+
+permissions:
+  contents: write
+
+jobs:
+  save-trip:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Validate and write encrypted trip file
+        env:
+          TRIP_ID: ${{ inputs.trip_id }}
+          ENCRYPTED_PAYLOAD: ${{ inputs.encrypted_payload }}
+        run: |
+          if [[ ! "$TRIP_ID" =~ ^[a-f0-9]{64}$ ]]; then
+            echo "Invalid trip_id format"
+            exit 1
+          fi
+
+          mkdir -p trips
+
+          python3 - <<'PY'
+          import json, os, sys
+
+          trip_id = os.environ["TRIP_ID"]
+          raw_payload = os.environ["ENCRYPTED_PAYLOAD"]
+
+          try:
+              data = json.loads(raw_payload)
+          except Exception as exc:
+              print(f"Invalid JSON payload: {exc}", file=sys.stderr)
+              sys.exit(1)
+
+          for key in ("salt", "iv", "ciphertext"):
+              if not isinstance(data.get(key), str) or not data[key]:
+                  print(f"Missing or invalid field: {key}", file=sys.stderr)
+                  sys.exit(1)
+
+          out_path = os.path.join("trips", f"{trip_id}.json")
+          with open(out_path, "w", encoding="utf-8") as f:
+              json.dump(
+                  {
+                      "salt": data["salt"],
+                      "iv": data["iv"],
+                      "ciphertext": data["ciphertext"],
+                  },
+                  f,
+                  indent=2,
+              )
+              f.write("\n")
+          PY
+
+      - name: Commit and push with rebase retry
+        env:
+          TRIP_ID: ${{ inputs.trip_id }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add "trips/${TRIP_ID}.json"
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+
+          git commit -m "Update trip ${TRIP_ID:0:12}"
+
+          for attempt in 1 2 3 4 5; do
+            if git push origin HEAD:main; then
+              exit 0
+            fi
+            echo "Push failed (attempt $attempt), rebasing and retrying..."
+            git pull --rebase origin main
+            sleep 1
+          done
+
+          echo "Failed to push after 5 attempts."
+          exit 1
