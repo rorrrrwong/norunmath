@@ -3,6 +3,7 @@ import { AdminPortal } from './components/AdminPortal';
 import { ExpenseForm } from './components/ExpenseForm';
 import { ExpenseList } from './components/ExpenseList';
 import { ParticipantsPanel } from './components/ParticipantsPanel';
+import { PrintableSummary } from './components/PrintableSummary';
 import { SettlementPanel } from './components/SettlementPanel';
 import { TripAccess } from './components/TripAccess';
 import { TripHeader } from './components/TripHeader';
@@ -318,79 +319,83 @@ const TripWorkspace: React.FC<{ initialTripName: string }> = ({ initialTripName 
   }
 
   return (
-    <div className="app-container">
-      <TripHeader
-        tripName={tripData.tripName}
-        defaultCurrency={tripData.defaultCurrency}
-        syncStatus={syncStatus}
-        syncMessage={syncMessage}
-        isRefreshing={isRefreshing}
-        onChangeDefaultCurrency={handleChangeDefaultCurrency}
-        onRefresh={handleRefresh}
-        onLockTrip={handleLockTrip}
-      />
+    <>
+      <div className="app-container no-print">
+        <TripHeader
+          tripName={tripData.tripName}
+          defaultCurrency={tripData.defaultCurrency}
+          syncStatus={syncStatus}
+          syncMessage={syncMessage}
+          isRefreshing={isRefreshing}
+          onChangeDefaultCurrency={handleChangeDefaultCurrency}
+          onRefresh={handleRefresh}
+          onLockTrip={handleLockTrip}
+        />
 
-      {noticeBanner && (
-        <div className="banner banner-info" style={{ marginBottom: '18px' }}>
-          <span>{noticeBanner}</span>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={() => setNoticeBanner(null)}
-          >
-            Dismiss
-          </button>
+        {noticeBanner && (
+          <div className="banner banner-info" style={{ marginBottom: '18px' }}>
+            <span>{noticeBanner}</span>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setNoticeBanner(null)}
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        <div className="workspace-grid">
+          <div className="stack">
+            <ExpenseList
+              expenses={tripData.expenses}
+              participants={tripData.participants}
+              defaultCurrency={tripData.defaultCurrency}
+              onAddNew={() => {
+                setEditingExpense(null);
+                setShowExpenseModal(true);
+              }}
+              onEdit={(exp) => {
+                setEditingExpense(exp);
+                setShowExpenseModal(true);
+              }}
+              onDelete={handleDeleteExpense}
+            />
+          </div>
+
+          <div className="stack">
+            <SettlementPanel
+              summary={summary}
+              defaultCurrency={tripData.defaultCurrency}
+              expenseCount={tripData.expenses.length}
+            />
+
+            <ParticipantsPanel
+              participants={tripData.participants}
+              expenses={tripData.expenses}
+              onAddParticipant={handleAddParticipant}
+              onRenameParticipant={handleRenameParticipant}
+              onRemoveParticipant={handleRemoveParticipant}
+            />
+          </div>
         </div>
-      )}
 
-      <div className="workspace-grid">
-        <div className="stack">
-          <ExpenseList
-            expenses={tripData.expenses}
+        {showExpenseModal && (
+          <ExpenseForm
             participants={tripData.participants}
             defaultCurrency={tripData.defaultCurrency}
-            onAddNew={() => {
+            initialExpense={editingExpense}
+            onSave={handleSaveExpense}
+            onCancel={() => {
+              setShowExpenseModal(false);
               setEditingExpense(null);
-              setShowExpenseModal(true);
             }}
-            onEdit={(exp) => {
-              setEditingExpense(exp);
-              setShowExpenseModal(true);
-            }}
-            onDelete={handleDeleteExpense}
           />
-        </div>
-
-        <div className="stack">
-          <SettlementPanel
-            summary={summary}
-            defaultCurrency={tripData.defaultCurrency}
-            expenseCount={tripData.expenses.length}
-          />
-
-          <ParticipantsPanel
-            participants={tripData.participants}
-            expenses={tripData.expenses}
-            onAddParticipant={handleAddParticipant}
-            onRenameParticipant={handleRenameParticipant}
-            onRemoveParticipant={handleRemoveParticipant}
-          />
-        </div>
+        )}
       </div>
 
-      {showExpenseModal && (
-        <ExpenseForm
-          participants={tripData.participants}
-          defaultCurrency={tripData.defaultCurrency}
-          initialExpense={editingExpense}
-          onSave={handleSaveExpense}
-          onCancel={() => {
-            setShowExpenseModal(false);
-            setEditingExpense(null);
-          }}
-        />
-      )}
-    </div>
+      <PrintableSummary tripData={tripData} summary={summary} />
+    </>
   );
 };
 
