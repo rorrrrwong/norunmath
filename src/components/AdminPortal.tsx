@@ -7,6 +7,7 @@ import {
 } from 'firebase/auth';
 import { auth } from '../lib/firebase';
 import {
+  deleteEncryptedTrip,
   fetchFirebaseAdminAnalytics,
   fetchGitHubAdminStats,
   type FirebaseAdminAnalytics,
@@ -43,6 +44,8 @@ export const AdminPortal: React.FC = () => {
   const [ghError, setGhError] = useState<string | null>(null);
 
   const [loadingStats, setLoadingStats] = useState(false);
+  const [tripSortBy, setTripSortBy] = useState<'updatedAt' | 'createdAt'>('updatedAt');
+  const [deletingTripId, setDeletingTripId] = useState<string | null>(null);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => {
@@ -111,6 +114,28 @@ export const AdminPortal: React.FC = () => {
     await signOut(auth);
     setFbStats(null);
     setGhStats(null);
+  }
+
+  async function handleDeleteTrip(tripId: string) {
+    const confirmed = window.confirm(
+      `Permanently delete encrypted trip ${tripId.slice(0, 12)}...? This cannot be undone.`
+    );
+    if (!confirmed) return;
+
+    setDeletingTripId(tripId);
+    setFbError(null);
+    try {
+      await deleteEncryptedTrip(tripId);
+      await loadAnalytics();
+    } catch (err) {
+      setFbError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to delete trip (ensure updated firestore.rules are published).'
+      );
+    } finally {
+      setDeletingTripId(null);
+    }
   }
 
   if (!user) {
@@ -335,6 +360,80 @@ export const AdminPortal: React.FC = () => {
                   </table>
                 </div>
               </>
+            )}
+          </section>
+
+          <section className="card">
+            <div className="card-header">
+              <h2 className="card-title">
+                Encrypted Trips ({fbStats?.trips.length ?? 0})
+              </h2>
+              <div className="segmented">
+                <button
+                  type="button"
+                  className={`segmented-btn ${tripSortBy === 'updatedAt' ? 'active' : ''}`}
+                  onClick={() => setTripSortBy('updatedAt')}
+                >
+                  Last Updated
+                </button>
+                <button
+                  type="button"
+                  className={`segmented-btn ${tripSortBy === 'createdAt' ? 'active' : ''}`}
+                  onClick={() => setTripSortBy('createdAt')}
+                >
+                  Created Time
+                </button>
+              </div>
+            </div>
+
+            {!fbStats || fbStats.trips.length === 0 ? (
+              <div className="empty-state">No encrypted trips stored yet.</div>
+            ) : (
+              <div style={{ overflowX: 'auto' }}>
+                <table className="balance-table">
+                  <thead>
+                    <tr>
+                      <th>Trip ID (SHA-256)</th>
+                      <th>Created</th>
+                      <th>Last Updated</th>
+                      <th className="num">Size</th>
+                      <th className="num">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[...fbStats.trips]
+                      .sort((a, b) => {
+                        const va = (tripSortBy === 'createdAt' ? a.createdAt : a.updatedAt) ?? '';
+                        const vb = (tripSortBy === 'createdAt' ? b.createdAt : b.updatedAt) ?? '';
+                        return vb.localeCompare(va);
+                      })
+                      .map((t) => (
+                        <tr key={t.tripId}>
+                          <td className="mono" title={t.tripId}>
+                            {t.tripId.slice(0, 12)}…
+                          </td>
+                          <td style={{ fontSize: '0.8rem' }}>
+                            {t.createdAt ? new Date(t.createdAt).toLocaleString() : '—'}
+                          </td>
+                          <td style={{ fontSize: '0.8rem' }}>
+                            {t.updatedAt ? new Date(t.updatedAt).toLocaleString() : '—'}
+                          </td>
+                          <td className="num mono">{formatBytes(t.sizeBytes)}</td>
+                          <td className="num">
+                            <button
+                              type="button"
+                              className="btn btn-danger-ghost btn-sm"
+                              disabled={deletingTripId === t.tripId}
+                              onClick={() => void handleDeleteTrip(t.tripId)}
+                            >
+                              {deletingTripId === t.tripId ? 'Deleting...' : 'Delete'}
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
             )}
           </section>
         </div>
