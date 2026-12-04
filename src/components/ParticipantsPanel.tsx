@@ -144,7 +144,7 @@ export const ParticipantsPanel: React.FC<ParticipantsPanelProps> = ({
           id="input-add-participant"
           className="input input-sm"
           type="text"
-          placeholder="Add person (e.g., Dave)"
+          placeholder="Add person"
           value={newName}
           onChange={(e) => setNewName(e.target.value)}
         />
