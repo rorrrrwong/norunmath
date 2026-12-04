@@ -33,7 +33,7 @@ export const TripHeader: React.FC<TripHeaderProps> = ({
       setCopied(true);
       setTimeout(() => setCopied(false), 2200);
     } catch {
-      window.prompt('Copy this Magic Invite Link:', link);
+      window.prompt('Copy this Invite Link:', link);
     }
   }
 
@@ -97,7 +97,7 @@ export const TripHeader: React.FC<TripHeaderProps> = ({
           className="btn btn-secondary btn-sm"
           onClick={onRefresh}
           disabled={isRefreshing || syncStatus === 'syncing'}
-          title="Fetch latest trip updates from Firebase"
+          title="Fetch latest trip updates from database"
         >
           <svg
             width="14"
@@ -132,7 +132,7 @@ export const TripHeader: React.FC<TripHeaderProps> = ({
           className="btn btn-ghost btn-sm"
           onClick={onLockTrip}
         >
-          Lock / Switch
+          Logout & Switch Trip
         </button>
       </div>
     </header>
