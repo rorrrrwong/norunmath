@@ -9,8 +9,10 @@ interface TripHeaderProps {
   syncStatus: SyncStatus;
   syncMessage: string | null;
   isRefreshing: boolean;
+  isExportingPdf: boolean;
   onChangeDefaultCurrency: (newCurrency: string) => void;
   onRefresh: () => void;
+  onSavePdf: () => void;
   onLockTrip: () => void;
 }
 
@@ -20,8 +22,10 @@ export const TripHeader: React.FC<TripHeaderProps> = ({
   syncStatus,
   syncMessage,
   isRefreshing,
+  isExportingPdf,
   onChangeDefaultCurrency,
   onRefresh,
+  onSavePdf,
   onLockTrip,
 }) => {
   const [copied, setCopied] = useState(false);
@@ -121,10 +125,11 @@ export const TripHeader: React.FC<TripHeaderProps> = ({
           id="btn-save-pdf"
           type="button"
           className="btn btn-secondary btn-sm"
-          onClick={() => window.print()}
-          title="Save trip summary as PDF"
+          onClick={onSavePdf}
+          disabled={isExportingPdf}
+          title="Download trip summary as PDF"
         >
-          Save PDF
+          {isExportingPdf ? 'Exporting...' : 'Save PDF'}
         </button>
 
         <button
