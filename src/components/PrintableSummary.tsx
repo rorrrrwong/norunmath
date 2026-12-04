@@ -10,11 +10,13 @@ import type { TripData, TripSummary } from '../types';
 interface PrintableSummaryProps {
   tripData: TripData;
   summary: TripSummary;
+  summaryRef?: React.RefObject<HTMLDivElement | null>;
 }
 
 export const PrintableSummary: React.FC<PrintableSummaryProps> = ({
   tripData,
   summary,
+  summaryRef,
 }) => {
   const nameById = new Map(tripData.participants.map((p) => [p.id, p.name]));
   const sortedExpenses = [...tripData.expenses].sort((a, b) =>
@@ -22,7 +24,7 @@ export const PrintableSummary: React.FC<PrintableSummaryProps> = ({
   );
 
   return (
-    <div className="print-only" aria-hidden="true">
+    <div ref={summaryRef} className="pdf-export-sheet" aria-hidden="true">
       <div className="print-header">
         <div>
           <h1 style={{ margin: 0, fontSize: '1.5rem' }}>{tripData.tripName}</h1>
