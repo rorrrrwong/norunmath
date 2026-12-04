@@ -144,7 +144,7 @@ export const TripAccess: React.FC<TripAccessProps> = ({
               id="input-trip-name"
               className="input"
               type="text"
-              placeholder="e.g., Tokyo2026"
+              placeholder="e.g. Tokyo2026"
               value={tripName}
               onChange={(e) => setTripName(e.target.value)}
               autoComplete="off"
@@ -196,7 +196,8 @@ export const TripAccess: React.FC<TripAccessProps> = ({
                   id="input-initial-participants"
                   className="input"
                   type="text"
-                  placeholder="Alice, Bob, Carol"
+                  placeholder="一心, 允行, 念慈"
+                  autoComplete="off"
                   value={participantsText}
                   onChange={(e) => setParticipantsText(e.target.value)}
                 />
