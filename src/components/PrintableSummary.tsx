@@ -10,7 +10,7 @@ import type { TripData, TripSummary } from '../types';
 interface PrintableSummaryProps {
   tripData: TripData;
   summary: TripSummary;
-  summaryRef?: React.RefObject<HTMLDivElement | null>;
+  summaryRef?: React.RefObject<HTMLDivElement>;
 }
 
 export const PrintableSummary: React.FC<PrintableSummaryProps> = ({
