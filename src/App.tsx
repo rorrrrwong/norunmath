@@ -52,7 +52,7 @@ const TripWorkspace: React.FC<{ initialTripName: string }> = ({ initialTripName 
 
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [showExpenseModal, setShowExpenseModal] = useState(false);
-  const summaryRef = useRef<HTMLDivElement | null>(null);
+  const summaryRef = useRef<HTMLDivElement>(null);
 
   // Client-side serialized latest-state sync queue
   const isSyncingRef = useRef(false);
