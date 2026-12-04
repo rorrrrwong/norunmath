@@ -1,14 +1,11 @@
 import React, { useState } from 'react';
 import { COMMON_CURRENCIES } from '../lib/fx';
 import { deriveTripId, decryptTripPayload } from '../lib/crypto';
-import { fetchEncryptedTrip } from '../lib/github';
+import { fetchEncryptedTrip } from '../lib/db';
 import type { TripData } from '../types';
 
 interface TripAccessProps {
   initialTripName: string;
-  token: string;
-  tokenFromMagicLink: boolean;
-  onTokenChange: (token: string) => void;
   onTripLoaded: (params: {
     tripId: string;
     tripData: TripData;
@@ -19,9 +16,6 @@ interface TripAccessProps {
 
 export const TripAccess: React.FC<TripAccessProps> = ({
   initialTripName,
-  token,
-  tokenFromMagicLink,
-  onTokenChange,
   onTripLoaded,
 }) => {
   const [mode, setMode] = useState<'join' | 'create'>('join');
@@ -29,7 +23,6 @@ export const TripAccess: React.FC<TripAccessProps> = ({
   const [password, setPassword] = useState('');
   const [defaultCurrency, setDefaultCurrency] = useState('HKD');
   const [participantsText, setParticipantsText] = useState('Alice, Bob');
-  const [showTokenInput, setShowTokenInput] = useState(!token);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -52,26 +45,20 @@ export const TripAccess: React.FC<TripAccessProps> = ({
       const tripId = await deriveTripId(trimmedName);
 
       if (mode === 'join') {
-        const encrypted = await fetchEncryptedTrip(tripId, token);
+        const encrypted = await fetchEncryptedTrip(tripId);
         if (!encrypted) {
           setError(
-            'Trip not found on GitHub. Check the Trip Name or switch to "Create New Trip".'
+            'Trip not found in Firestore. Check the Trip Name or switch to "Create New Trip".'
           );
           return;
         }
         const tripData = await decryptTripPayload(encrypted, password);
         onTripLoaded({ tripId, tripData, password, isNew: false });
       } else {
-        if (!token.trim()) {
-          setError('A GitHub Fine-Grained PAT is required to create and save a new trip.');
-          setShowTokenInput(true);
-          return;
-        }
-
-        const existing = await fetchEncryptedTrip(tripId, token);
+        const existing = await fetchEncryptedTrip(tripId);
         if (existing) {
           setError(
-            'A trip with this name already exists on GitHub. Switch to "Join Existing Trip" or choose a different Trip Name.'
+            'A trip with this name already exists. Switch to "Join Existing Trip" or choose a different Trip Name.'
           );
           return;
         }
@@ -216,40 +203,6 @@ export const TripAccess: React.FC<TripAccessProps> = ({
               </div>
             </>
           )}
-
-          <div className="token-box">
-            <div className="token-status">
-              <span>
-                {token
-                  ? tokenFromMagicLink
-                    ? 'Magic Link token loaded in memory'
-                    : 'GitHub PAT set for this session'
-                  : 'GitHub Token (required for saving)'}
-              </span>
-              {token && (
-                <button
-                  id="btn-toggle-token"
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => setShowTokenInput((v) => !v)}
-                >
-                  {showTokenInput ? 'Hide' : 'Edit'}
-                </button>
-              )}
-            </div>
-
-            {(showTokenInput || !token) && (
-              <input
-                id="input-github-token"
-                className="input input-sm mono"
-                type="password"
-                placeholder="github_pat_..."
-                value={token}
-                onChange={(e) => onTokenChange(e.target.value)}
-                autoComplete="off"
-              />
-            )}
-          </div>
 
           {error && (
             <div className="banner banner-error" role="alert">
