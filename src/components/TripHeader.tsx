@@ -118,6 +118,16 @@ export const TripHeader: React.FC<TripHeaderProps> = ({
         </button>
 
         <button
+          id="btn-save-pdf"
+          type="button"
+          className="btn btn-secondary btn-sm"
+          onClick={() => window.print()}
+          title="Save trip summary as PDF"
+        >
+          Save PDF
+        </button>
+
+        <button
           id="btn-copy-invite"
           type="button"
           className="btn btn-secondary btn-sm"
@@ -132,7 +142,7 @@ export const TripHeader: React.FC<TripHeaderProps> = ({
           className="btn btn-ghost btn-sm"
           onClick={onLockTrip}
         >
-          Logout & Switch Trip
+          Logout &amp; Switch Trip
         </button>
       </div>
     </header>
