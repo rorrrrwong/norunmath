@@ -48,7 +48,7 @@ export const TripAccess: React.FC<TripAccessProps> = ({
         const encrypted = await fetchEncryptedTrip(tripId);
         if (!encrypted) {
           setError(
-            'Trip not found in Firestore. Check the Trip Name or switch to "Create New Trip".'
+            'Trip not found in database. Check the Trip Name or switch to "Create New Trip".'
           );
           return;
         }
@@ -102,7 +102,7 @@ export const TripAccess: React.FC<TripAccessProps> = ({
         <div className="brand-header">
           <h1 className="brand-title">NoRunMath</h1>
           <p className="brand-subtitle">
-            Zero-knowledge encrypted travel expenses &amp; settlement. All keys stay in memory.
+            Travel expenses &amp; settlement. Ng sai zau math.
           </p>
         </div>
 
@@ -154,7 +154,7 @@ export const TripAccess: React.FC<TripAccessProps> = ({
 
           <div className="field">
             <label className="field-label" htmlFor="input-trip-password">
-              Trip Password (Encryption Key)
+              Trip Password
             </label>
             <input
               id="input-trip-password"
