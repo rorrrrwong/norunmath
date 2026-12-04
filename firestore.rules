@@ -1,0 +1,40 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isValidTripId(tripId) {
+      return tripId.matches('^[a-f0-9]{64}$');
+    }
+
+    function isValidTripPayload(data) {
+      return data.keys().hasOnly(['salt', 'iv', 'ciphertext', 'updatedAt'])
+        && data.salt is string && data.salt.size() > 0 && data.salt.size() < 256
+        && data.iv is string && data.iv.size() > 0 && data.iv.size() < 256
+        && data.ciphertext is string && data.ciphertext.size() > 0 && data.ciphertext.size() < 900000
+        && data.updatedAt is string;
+    }
+
+    match /trips/{tripId} {
+      // Anyone with the deterministic SHA-256 tripId can fetch, create, or update the encrypted blob
+      allow get: if isValidTripId(tripId);
+      allow create, update: if isValidTripId(tripId) && isValidTripPayload(request.resource.data);
+
+      // Only the authenticated Admin can list trip documents (for count & size metrics)
+      allow list: if request.auth != null;
+      allow delete: if false;
+    }
+
+    match /analytics/{docId} {
+      // Only authenticated Admin can read analytics
+      allow read: if request.auth != null;
+      // Clients can atomically increment usage counters
+      allow create, update: if docId == 'global'
+        && request.resource.data.keys().hasOnly(['reads', 'writes', 'tripsCreated', 'updatedAt']);
+    }
+
+    match /analytics/daily/days/{dayId} {
+      allow read: if request.auth != null;
+      allow create, update: if dayId.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && request.resource.data.keys().hasOnly(['reads', 'writes', 'tripsCreated', 'updatedAt']);
+    }
+  }
+}
