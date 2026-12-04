@@ -22,7 +22,7 @@ export const TripAccess: React.FC<TripAccessProps> = ({
   const [tripName, setTripName] = useState(initialTripName);
   const [password, setPassword] = useState('');
   const [defaultCurrency, setDefaultCurrency] = useState('HKD');
-  const [participantsText, setParticipantsText] = useState('Alice, Bob');
+  const [participantsText, setParticipantsText] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
