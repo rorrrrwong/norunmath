@@ -15,6 +15,7 @@ import {
 } from './lib/db';
 import { computeTripSummary } from './lib/finance';
 import { fetchExchangeRate } from './lib/fx';
+import { exportElementToPdf } from './lib/pdf';
 import type { Expense, SyncStatus, TripData } from './types';
 
 function parseInitialUrl(): { tripName: string; isAdmin: boolean } {
@@ -47,9 +48,11 @@ const TripWorkspace: React.FC<{ initialTripName: string }> = ({ initialTripName 
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [noticeBanner, setNoticeBanner] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
 
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [showExpenseModal, setShowExpenseModal] = useState(false);
+  const summaryRef = useRef<HTMLDivElement | null>(null);
 
   // Client-side serialized latest-state sync queue
   const isSyncingRef = useRef(false);
@@ -318,6 +321,20 @@ const TripWorkspace: React.FC<{ initialTripName: string }> = ({ initialTripName 
     );
   }
 
+  async function handleSavePdf() {
+    if (!tripData || !summaryRef.current || isExportingPdf) return;
+    setIsExportingPdf(true);
+    try {
+      await exportElementToPdf(summaryRef.current, tripData.tripName);
+    } catch (err) {
+      setNoticeBanner(
+        err instanceof Error ? `PDF export failed: ${err.message}` : 'PDF export failed.'
+      );
+    } finally {
+      setIsExportingPdf(false);
+    }
+  }
+
   return (
     <>
       <div className="app-container no-print">
@@ -327,8 +344,10 @@ const TripWorkspace: React.FC<{ initialTripName: string }> = ({ initialTripName 
           syncStatus={syncStatus}
           syncMessage={syncMessage}
           isRefreshing={isRefreshing}
+          isExportingPdf={isExportingPdf}
           onChangeDefaultCurrency={handleChangeDefaultCurrency}
           onRefresh={handleRefresh}
+          onSavePdf={() => void handleSavePdf()}
           onLockTrip={handleLockTrip}
         />
 
@@ -394,7 +413,11 @@ const TripWorkspace: React.FC<{ initialTripName: string }> = ({ initialTripName 
         )}
       </div>
 
-      <PrintableSummary tripData={tripData} summary={summary} />
+      <PrintableSummary
+        tripData={tripData}
+        summary={summary}
+        summaryRef={summaryRef}
+      />
     </>
   );
 };
