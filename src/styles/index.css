@@ -811,9 +811,17 @@ button {
   transition: width 0.25s ease;
 }
 
-/* Print / Save PDF Styles */
-.print-only {
-  display: none;
+/* Print / Direct PDF Export Styles */
+.pdf-export-sheet {
+  position: fixed;
+  left: -10000px;
+  top: 0;
+  width: 794px;
+  background: #ffffff;
+  color: #14181f;
+  padding: 32px;
+  pointer-events: none;
+  z-index: -1;
 }
 
 @media print {
@@ -826,9 +834,11 @@ button {
     display: none !important;
   }
 
-  .print-only {
-    display: block !important;
-    padding: 8px 0;
+  .pdf-export-sheet {
+    position: static !important;
+    width: auto !important;
+    padding: 8px 0 !important;
+    z-index: auto !important;
   }
 
   .print-header {
@@ -854,4 +864,27 @@ button {
     letter-spacing: 0.04em;
     color: #525b68;
   }
+}
+
+.print-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding-bottom: 14px;
+  margin-bottom: 18px;
+  border-bottom: 2px solid #14181f;
+}
+
+.print-section {
+  margin-bottom: 22px;
+}
+
+.print-heading {
+  margin: 0 0 10px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #525b68;
 }
