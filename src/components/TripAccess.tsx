@@ -21,6 +21,7 @@ export const TripAccess: React.FC<TripAccessProps> = ({
   const [mode, setMode] = useState<'join' | 'create'>('join');
   const [tripName, setTripName] = useState(initialTripName);
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [defaultCurrency, setDefaultCurrency] = useState('HKD');
   const [participantsText, setParticipantsText] = useState('');
   const [loading, setLoading] = useState(false);
@@ -102,7 +103,7 @@ export const TripAccess: React.FC<TripAccessProps> = ({
         <div className="brand-header">
           <h1 className="brand-title">NoRunMath</h1>
           <p className="brand-subtitle">
-            Travel expenses &amp; settlement. Mou dak zau sou!
+            Travel expenses &amp; settlement. Ng sai zau sou!
           </p>
         </div>
 
@@ -115,6 +116,7 @@ export const TripAccess: React.FC<TripAccessProps> = ({
             className={`segmented-btn ${mode === 'join' ? 'active' : ''}`}
             onClick={() => {
               setMode('join');
+              setShowPassword(false);
               setError(null);
             }}
           >
@@ -144,7 +146,7 @@ export const TripAccess: React.FC<TripAccessProps> = ({
               id="input-trip-name"
               className="input"
               type="text"
-              placeholder="e.g. redsuntrainingcamp"
+              placeholder="e.g. Tokyo2026"
               value={tripName}
               onChange={(e) => setTripName(e.target.value)}
               autoComplete="off"
@@ -156,16 +158,30 @@ export const TripAccess: React.FC<TripAccessProps> = ({
             <label className="field-label" htmlFor="input-trip-password">
               Trip Password
             </label>
-            <input
-              id="input-trip-password"
-              className="input"
-              type="password"
-              placeholder="Shared password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete="off"
-              required
-            />
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+              <input
+                id="input-trip-password"
+                className="input"
+                type={mode === 'create' && showPassword ? 'text' : 'password'}
+                placeholder="Shared password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="off"
+                required
+              />
+              {mode === 'create' && (
+                <button
+                  id="btn-toggle-password"
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  style={{ flexShrink: 0 }}
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? 'Hide' : 'Show'}
+                </button>
+              )}
+            </div>
           </div>
 
           {mode === 'create' && (
