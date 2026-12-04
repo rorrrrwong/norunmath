@@ -102,7 +102,7 @@ export const TripAccess: React.FC<TripAccessProps> = ({
         <div className="brand-header">
           <h1 className="brand-title">NoRunMath</h1>
           <p className="brand-subtitle">
-            Travel expenses &amp; settlement. Ng sai zau sou!
+            Travel expenses &amp; settlement. Mou dak zau sou!
           </p>
         </div>
 
