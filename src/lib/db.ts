@@ -1,5 +1,6 @@
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocFromServer,
@@ -61,12 +62,17 @@ export async function saveEncryptedTrip(
   isNew = false
 ): Promise<void> {
   const ref = doc(db, 'trips', tripId);
-  await setDoc(ref, {
+  const now = new Date().toISOString();
+  const docData: Record<string, string> = {
     salt: payload.salt,
     iv: payload.iv,
     ciphertext: payload.ciphertext,
-    updatedAt: new Date().toISOString(),
-  });
+    updatedAt: now,
+  };
+  if (isNew) {
+    docData.createdAt = now;
+  }
+  await setDoc(ref, docData, { merge: true });
   void trackUsage(isNew ? 'create' : 'write');
 }
 
@@ -110,6 +116,13 @@ export interface DailyStat {
   tripsCreated: number;
 }
 
+export interface AdminTripRecord {
+  tripId: string;
+  createdAt: string | null;
+  updatedAt: string | null;
+  sizeBytes: number;
+}
+
 export interface FirebaseAdminAnalytics {
   globalReads: number;
   globalWrites: number;
@@ -119,6 +132,7 @@ export interface FirebaseAdminAnalytics {
   storedTripsCount: number;
   estimatedCiphertextBytes: number;
   latestTripUpdatedAt: string | null;
+  trips: AdminTripRecord[];
 }
 
 export async function fetchFirebaseAdminAnalytics(): Promise<FirebaseAdminAnalytics> {
@@ -151,21 +165,35 @@ export async function fetchFirebaseAdminAnalytics(): Promise<FirebaseAdminAnalyt
   const tripsSnap = await getDocs(collection(db, 'trips'));
   let estimatedCiphertextBytes = 0;
   let latestTripUpdatedAt: string | null = null;
+  const trips: AdminTripRecord[] = [];
 
   tripsSnap.forEach((docSnap) => {
     const data = docSnap.data() as {
       salt?: string;
       iv?: string;
       ciphertext?: string;
+      createdAt?: string;
       updatedAt?: string;
     };
-    estimatedCiphertextBytes +=
+    const sizeBytes =
       (data.salt?.length ?? 0) +
       (data.iv?.length ?? 0) +
       (data.ciphertext?.length ?? 0);
-    if (data.updatedAt && (!latestTripUpdatedAt || data.updatedAt > latestTripUpdatedAt)) {
-      latestTripUpdatedAt = data.updatedAt;
+    estimatedCiphertextBytes += sizeBytes;
+
+    const updatedAt = data.updatedAt ?? null;
+    const createdAt = data.createdAt ?? null;
+
+    if (updatedAt && (!latestTripUpdatedAt || updatedAt > latestTripUpdatedAt)) {
+      latestTripUpdatedAt = updatedAt;
     }
+
+    trips.push({
+      tripId: docSnap.id,
+      createdAt,
+      updatedAt,
+      sizeBytes,
+    });
   });
 
   return {
@@ -177,7 +205,12 @@ export async function fetchFirebaseAdminAnalytics(): Promise<FirebaseAdminAnalyt
     storedTripsCount: tripsSnap.size,
     estimatedCiphertextBytes,
     latestTripUpdatedAt,
+    trips,
   };
+}
+
+export async function deleteEncryptedTrip(tripId: string): Promise<void> {
+  await deleteDoc(doc(db, 'trips', tripId));
 }
 
 export interface GitHubRateBucket {
