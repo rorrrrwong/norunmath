@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AdminPortal } from './components/AdminPortal';
 import { ExpenseForm } from './components/ExpenseForm';
 import { ExpenseList } from './components/ExpenseList';
 import { ParticipantsPanel } from './components/ParticipantsPanel';
@@ -6,39 +7,37 @@ import { SettlementPanel } from './components/SettlementPanel';
 import { TripAccess } from './components/TripAccess';
 import { TripHeader } from './components/TripHeader';
 import { decryptTripPayload, encryptTripPayload } from './lib/crypto';
+import {
+  fetchEncryptedTrip,
+  saveEncryptedTrip,
+  subscribeToTrip,
+} from './lib/db';
 import { computeTripSummary } from './lib/finance';
 import { fetchExchangeRate } from './lib/fx';
-import {
-  dispatchTripUpdate,
-  fetchEncryptedTrip,
-  pollUntilCommitted,
-} from './lib/github';
 import type { Expense, SyncStatus, TripData } from './types';
 
-function parseInitialUrl(): { token: string; tripName: string; fromMagicLink: boolean } {
+function parseInitialUrl(): { tripName: string; isAdmin: boolean } {
+  const searchParams = new URLSearchParams(window.location.search || '');
   const hash = window.location.hash || '';
-  const search = window.location.search || '';
-
-  const hashParams = new URLSearchParams(hash.startsWith('#') ? hash.slice(1) : hash);
-  const searchParams = new URLSearchParams(search);
-
-  const token = hashParams.get('token') ?? '';
+  const isAdmin =
+    searchParams.get('page') === 'admin' ||
+    hash === '#/admin' ||
+    hash === '#admin';
   const tripName = searchParams.get('trip') ?? '';
-  const fromMagicLink = Boolean(token);
-
-  if (token) {
-    // Strip #token= from address bar immediately after reading into memory
-    const cleanUrl = `${window.location.pathname}${window.location.search}`;
-    window.history.replaceState(null, '', cleanUrl);
-  }
-
-  return { token, tripName, fromMagicLink };
+  return { tripName, isAdmin };
 }
 
 export const App: React.FC = () => {
   const initial = useMemo(() => parseInitialUrl(), []);
 
-  const [token, setToken] = useState(initial.token);
+  if (initial.isAdmin) {
+    return <AdminPortal />;
+  }
+
+  return <TripWorkspace initialTripName={initial.tripName} />;
+};
+
+const TripWorkspace: React.FC<{ initialTripName: string }> = ({ initialTripName }) => {
   const [tripId, setTripId] = useState<string | null>(null);
   const [password, setPassword] = useState<string | null>(null);
   const [tripData, setTripData] = useState<TripData | null>(null);
@@ -53,67 +52,39 @@ export const App: React.FC = () => {
 
   // Client-side serialized latest-state sync queue
   const isSyncingRef = useRef(false);
-  const pendingTripRef = useRef<TripData | null>(null);
-  const generationRef = useRef(0);
+  const pendingSaveRef = useRef<{ data: TripData; isNew: boolean } | null>(null);
+  const lastSavedCiphertextRef = useRef<string | null>(null);
 
   const processSyncQueue = useCallback(
-    async (
-      targetTripId: string,
-      targetPassword: string,
-      targetToken: string
-    ) => {
+    async (targetTripId: string, targetPassword: string) => {
       if (isSyncingRef.current) return;
       isSyncingRef.current = true;
 
       try {
-        while (pendingTripRef.current) {
-          const snapshot = pendingTripRef.current;
-          pendingTripRef.current = null;
-          const currentGen = generationRef.current;
+        while (pendingSaveRef.current) {
+          const { data: snapshot, isNew } = pendingSaveRef.current;
+          pendingSaveRef.current = null;
 
           setSyncStatus('syncing');
-          setSyncMessage('Encrypting & dispatching update to GitHub...');
+          setSyncMessage('Encrypting & saving to Firebase...');
 
           try {
             const encrypted = await encryptTripPayload(snapshot, targetPassword);
-            await dispatchTripUpdate(targetTripId, encrypted, targetToken);
+            lastSavedCiphertextRef.current = encrypted.ciphertext;
+            await saveEncryptedTrip(targetTripId, encrypted, isNew);
 
-            setSyncMessage('Queued in GitHub Actions, waiting for commit...');
-            const confirmed = await pollUntilCommitted(
-              targetTripId,
-              encrypted.ciphertext,
-              targetToken,
-              {
-                shouldAbort: () =>
-                  generationRef.current !== currentGen || pendingTripRef.current !== null,
-              }
-            );
-
-            if (generationRef.current !== currentGen) {
-              break;
-            }
-
-            if (pendingTripRef.current) {
-              // Newer local edit arrived; continue loop to dispatch latest snapshot
+            if (pendingSaveRef.current) {
               continue;
             }
 
-            if (confirmed) {
-              setSyncStatus('saved');
-              setSyncMessage('All changes encrypted & committed to GitHub.');
-            } else {
-              setSyncStatus('saved');
-              setSyncMessage(
-                'Dispatched to GitHub Actions (commit may still be finishing).'
-              );
-            }
+            setSyncStatus('saved');
+            setSyncMessage('Encrypted & saved to Firebase.');
           } catch (err) {
             setSyncStatus('error');
             setSyncMessage(
-              err instanceof Error ? err.message : 'Failed to sync with GitHub.'
+              err instanceof Error ? err.message : 'Failed to save to Firebase.'
             );
-            // Stop queue on error so user sees the error clearly
-            pendingTripRef.current = null;
+            pendingSaveRef.current = null;
             break;
           }
         }
@@ -125,26 +96,54 @@ export const App: React.FC = () => {
   );
 
   const enqueueSave = useCallback(
-    (nextTrip: TripData, overrideCreds?: { id: string; pw: string; tok: string }) => {
-      const id = overrideCreds?.id ?? tripId;
-      const pw = overrideCreds?.pw ?? password;
-      const tok = overrideCreds?.tok ?? token;
+    (
+      nextTrip: TripData,
+      options?: { id?: string; pw?: string; isNew?: boolean }
+    ) => {
+      const id = options?.id ?? tripId;
+      const pw = options?.pw ?? password;
+      const isNew = options?.isNew ?? false;
 
       setTripData(nextTrip);
       if (!id || !pw) return;
 
-      if (!tok.trim()) {
-        setSyncStatus('error');
-        setSyncMessage('No GitHub token in session. Changes are local only until token is provided.');
-        return;
-      }
-
-      generationRef.current += 1;
-      pendingTripRef.current = nextTrip;
-      void processSyncQueue(id, pw, tok);
+      pendingSaveRef.current = { data: nextTrip, isNew };
+      void processSyncQueue(id, pw);
     },
-    [tripId, password, token, processSyncQueue]
+    [tripId, password, processSyncQueue]
   );
+
+  // Real-time Firestore listener for updates from collaborators
+  useEffect(() => {
+    if (!tripId || !password) return;
+
+    const unsubscribe = subscribeToTrip(
+      tripId,
+      async (remotePayload) => {
+        if (remotePayload.ciphertext === lastSavedCiphertextRef.current) {
+          return;
+        }
+        if (isSyncingRef.current || pendingSaveRef.current) {
+          return;
+        }
+        try {
+          const decrypted = await decryptTripPayload(remotePayload, password);
+          lastSavedCiphertextRef.current = remotePayload.ciphertext;
+          setTripData(decrypted);
+          setSyncStatus('saved');
+          setSyncMessage(`Synced live update at ${new Date().toLocaleTimeString()}.`);
+        } catch {
+          // Ignore if password mismatch or transient state
+        }
+      },
+      (err) => {
+        setSyncStatus('error');
+        setSyncMessage(`Live sync error: ${err.message}`);
+      }
+    );
+
+    return () => unsubscribe();
+  }, [tripId, password]);
 
   function handleTripLoaded(params: {
     tripId: string;
@@ -152,6 +151,7 @@ export const App: React.FC = () => {
     password: string;
     isNew: boolean;
   }) {
+    lastSavedCiphertextRef.current = null;
     setTripId(params.tripId);
     setPassword(params.password);
     setTripData(params.tripData);
@@ -161,18 +161,18 @@ export const App: React.FC = () => {
       enqueueSave(params.tripData, {
         id: params.tripId,
         pw: params.password,
-        tok: token,
+        isNew: true,
       });
     } else {
       setSyncStatus('saved');
-      setSyncMessage('Loaded & decrypted from GitHub.');
+      setSyncMessage('Loaded & decrypted from Firebase.');
     }
   }
 
   function handleLockTrip() {
-    generationRef.current += 1;
-    pendingTripRef.current = null;
+    pendingSaveRef.current = null;
     isSyncingRef.current = false;
+    lastSavedCiphertextRef.current = null;
     setTripId(null);
     setPassword(null);
     setTripData(null);
@@ -186,19 +186,20 @@ export const App: React.FC = () => {
     setIsRefreshing(true);
     setNoticeBanner(null);
     try {
-      const encrypted = await fetchEncryptedTrip(tripId, token);
+      const encrypted = await fetchEncryptedTrip(tripId);
       if (!encrypted) {
-        setSyncMessage('Trip file not found on GitHub yet.');
+        setSyncMessage('Trip not found in Firestore yet.');
         return;
       }
       const decrypted = await decryptTripPayload(encrypted, password);
+      lastSavedCiphertextRef.current = encrypted.ciphertext;
       setTripData(decrypted);
       setSyncStatus('saved');
-      setSyncMessage(`Refreshed from GitHub at ${new Date().toLocaleTimeString()}.`);
+      setSyncMessage(`Refreshed at ${new Date().toLocaleTimeString()}.`);
     } catch (err) {
       setSyncStatus('error');
       setSyncMessage(
-        err instanceof Error ? err.message : 'Failed to refresh trip from GitHub.'
+        err instanceof Error ? err.message : 'Failed to refresh trip from Firebase.'
       );
     } finally {
       setIsRefreshing(false);
@@ -310,10 +311,7 @@ export const App: React.FC = () => {
   if (!tripData || !summary) {
     return (
       <TripAccess
-        initialTripName={initial.tripName}
-        token={token}
-        tokenFromMagicLink={initial.fromMagicLink}
-        onTokenChange={setToken}
+        initialTripName={initialTripName}
         onTripLoaded={handleTripLoaded}
       />
     );
@@ -326,7 +324,6 @@ export const App: React.FC = () => {
         defaultCurrency={tripData.defaultCurrency}
         syncStatus={syncStatus}
         syncMessage={syncMessage}
-        token={token}
         isRefreshing={isRefreshing}
         onChangeDefaultCurrency={handleChangeDefaultCurrency}
         onRefresh={handleRefresh}
