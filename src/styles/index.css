@@ -810,3 +810,48 @@ button {
   border-radius: 999px;
   transition: width 0.25s ease;
 }
+
+/* Print / Save PDF Styles */
+.print-only {
+  display: none;
+}
+
+@media print {
+  body {
+    background: #ffffff;
+    color: #14181f;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+    padding: 8px 0;
+  }
+
+  .print-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+    padding-bottom: 14px;
+    margin-bottom: 18px;
+    border-bottom: 2px solid #14181f;
+  }
+
+  .print-section {
+    margin-bottom: 22px;
+    break-inside: avoid;
+  }
+
+  .print-heading {
+    margin: 0 0 10px;
+    font-size: 0.95rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #525b68;
+  }
+}
