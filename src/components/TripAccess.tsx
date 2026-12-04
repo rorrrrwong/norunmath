@@ -103,7 +103,7 @@ export const TripAccess: React.FC<TripAccessProps> = ({
         <div className="brand-header">
           <h1 className="brand-title">NoRunMath</h1>
           <p className="brand-subtitle">
-            Travel expenses &amp; settlement. Ng sai zau sou!
+            Travel expenses &amp; settlement. Mou dak zau sou!
           </p>
         </div>
 
@@ -146,7 +146,7 @@ export const TripAccess: React.FC<TripAccessProps> = ({
               id="input-trip-name"
               className="input"
               type="text"
-              placeholder="e.g. Tokyo2026"
+              placeholder="e.g. redsuntrainingcamp"
               value={tripName}
               onChange={(e) => setTripName(e.target.value)}
               autoComplete="off"
