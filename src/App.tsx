@@ -66,7 +66,7 @@ const TripWorkspace: React.FC<{ initialTripName: string }> = ({ initialTripName 
           pendingSaveRef.current = null;
 
           setSyncStatus('syncing');
-          setSyncMessage('Encrypting & saving to Firebase...');
+          setSyncMessage('Encrypting & saving to database...');
 
           try {
             const encrypted = await encryptTripPayload(snapshot, targetPassword);
@@ -78,11 +78,11 @@ const TripWorkspace: React.FC<{ initialTripName: string }> = ({ initialTripName 
             }
 
             setSyncStatus('saved');
-            setSyncMessage('Encrypted & saved to Firebase.');
+            setSyncMessage('Encrypted & saved to database.');
           } catch (err) {
             setSyncStatus('error');
             setSyncMessage(
-              err instanceof Error ? err.message : 'Failed to save to Firebase.'
+              err instanceof Error ? err.message : 'Failed to save to database.'
             );
             pendingSaveRef.current = null;
             break;
@@ -165,7 +165,7 @@ const TripWorkspace: React.FC<{ initialTripName: string }> = ({ initialTripName 
       });
     } else {
       setSyncStatus('saved');
-      setSyncMessage('Loaded & decrypted from Firebase.');
+      setSyncMessage('Loaded & decrypted from database.');
     }
   }
 
@@ -188,7 +188,7 @@ const TripWorkspace: React.FC<{ initialTripName: string }> = ({ initialTripName 
     try {
       const encrypted = await fetchEncryptedTrip(tripId);
       if (!encrypted) {
-        setSyncMessage('Trip not found in Firestore yet.');
+        setSyncMessage('Trip not found in database yet.');
         return;
       }
       const decrypted = await decryptTripPayload(encrypted, password);
@@ -199,7 +199,7 @@ const TripWorkspace: React.FC<{ initialTripName: string }> = ({ initialTripName 
     } catch (err) {
       setSyncStatus('error');
       setSyncMessage(
-        err instanceof Error ? err.message : 'Failed to refresh trip from Firebase.'
+        err instanceof Error ? err.message : 'Failed to refresh trip from database.'
       );
     } finally {
       setIsRefreshing(false);
