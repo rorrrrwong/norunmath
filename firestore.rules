@@ -6,11 +6,12 @@ service cloud.firestore {
     }
 
     function isValidTripPayload(data) {
-      return data.keys().hasOnly(['salt', 'iv', 'ciphertext', 'updatedAt'])
+      return data.keys().hasOnly(['salt', 'iv', 'ciphertext', 'updatedAt', 'createdAt'])
         && data.salt is string && data.salt.size() > 0 && data.salt.size() < 256
         && data.iv is string && data.iv.size() > 0 && data.iv.size() < 256
         && data.ciphertext is string && data.ciphertext.size() > 0 && data.ciphertext.size() < 900000
-        && data.updatedAt is string;
+        && data.updatedAt is string
+        && (!('createdAt' in data) || data.createdAt is string);
     }
 
     match /trips/{tripId} {
@@ -18,9 +19,8 @@ service cloud.firestore {
       allow get: if isValidTripId(tripId);
       allow create, update: if isValidTripId(tripId) && isValidTripPayload(request.resource.data);
 
-      // Only the authenticated Admin can list trip documents (for count & size metrics)
-      allow list: if request.auth != null;
-      allow delete: if false;
+      // Only the authenticated Admin can list or delete trip documents
+      allow list, delete: if request.auth != null;
     }
 
     match /analytics/{docId} {
