@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { COMMON_CURRENCIES } from '../lib/fx';
-import { buildMagicInviteLink } from '../lib/github';
+import { buildMagicInviteLink } from '../lib/db';
 import type { SyncStatus } from '../types';
 
 interface TripHeaderProps {
@@ -8,7 +8,6 @@ interface TripHeaderProps {
   defaultCurrency: string;
   syncStatus: SyncStatus;
   syncMessage: string | null;
-  token: string;
   isRefreshing: boolean;
   onChangeDefaultCurrency: (newCurrency: string) => void;
   onRefresh: () => void;
@@ -20,7 +19,6 @@ export const TripHeader: React.FC<TripHeaderProps> = ({
   defaultCurrency,
   syncStatus,
   syncMessage,
-  token,
   isRefreshing,
   onChangeDefaultCurrency,
   onRefresh,
@@ -29,7 +27,7 @@ export const TripHeader: React.FC<TripHeaderProps> = ({
   const [copied, setCopied] = useState(false);
 
   async function handleCopyInvite() {
-    const link = buildMagicInviteLink(token, tripName);
+    const link = buildMagicInviteLink(tripName);
     try {
       await navigator.clipboard.writeText(link);
       setCopied(true);
@@ -50,7 +48,7 @@ export const TripHeader: React.FC<TripHeaderProps> = ({
 
   const badgeLabel =
     syncStatus === 'syncing'
-      ? 'Syncing to GitHub...'
+      ? 'Saving...'
       : syncStatus === 'saved'
       ? 'Saved'
       : syncStatus === 'error'
@@ -99,7 +97,7 @@ export const TripHeader: React.FC<TripHeaderProps> = ({
           className="btn btn-secondary btn-sm"
           onClick={onRefresh}
           disabled={isRefreshing || syncStatus === 'syncing'}
-          title="Fetch latest trip updates from GitHub"
+          title="Fetch latest trip updates from Firebase"
         >
           <svg
             width="14"
@@ -119,16 +117,14 @@ export const TripHeader: React.FC<TripHeaderProps> = ({
           {isRefreshing ? 'Refreshing...' : 'Refresh'}
         </button>
 
-        {token && (
-          <button
-            id="btn-copy-invite"
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={handleCopyInvite}
-          >
-            {copied ? 'Copied Invite!' : 'Copy Magic Invite Link'}
-          </button>
-        )}
+        <button
+          id="btn-copy-invite"
+          type="button"
+          className="btn btn-secondary btn-sm"
+          onClick={handleCopyInvite}
+        >
+          {copied ? 'Copied Invite!' : 'Copy Invite Link'}
+        </button>
 
         <button
           id="btn-lock-trip"
