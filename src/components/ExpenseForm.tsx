@@ -209,7 +209,7 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="stack" style={{ gap: '14px' }}>
+        <form onSubmit={handleSubmit} className="stack" style={{ gap: '14px' }} autoComplete="off">
           <div className="input-row input-row-2">
             <div className="field">
               <label className="field-label" htmlFor="input-exp-desc">
@@ -222,6 +222,7 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({
                 placeholder="e.g., Shinkansen Tickets"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
+                autoComplete="off"
                 required
               />
             </div>
