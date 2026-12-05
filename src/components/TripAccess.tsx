@@ -103,7 +103,7 @@ export const TripAccess: React.FC<TripAccessProps> = ({
         <div className="brand-header">
           <h1 className="brand-title">NoRunMath</h1>
           <p className="brand-subtitle">
-            Travel expenses &amp; settlement. Mou dak zau sou!
+            Travel expenses &amp; settlement. Ng sai zau sou!
           </p>
         </div>
 
@@ -137,19 +137,20 @@ export const TripAccess: React.FC<TripAccessProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="stack" style={{ gap: '14px' }}>
+        <form onSubmit={handleSubmit} className="stack" style={{ gap: '14px' }} autoComplete="on">
           <div className="field">
             <label className="field-label" htmlFor="input-trip-name">
               Trip Name
             </label>
             <input
               id="input-trip-name"
+              name="username"
               className="input"
               type="text"
-              placeholder="e.g. redsuntrainingcamp"
+              placeholder="e.g. Tokyo2026"
               value={tripName}
               onChange={(e) => setTripName(e.target.value)}
-              autoComplete="off"
+              autoComplete="username"
               required
             />
           </div>
@@ -161,12 +162,13 @@ export const TripAccess: React.FC<TripAccessProps> = ({
             <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
               <input
                 id="input-trip-password"
+                name="password"
                 className="input"
                 type={mode === 'create' && showPassword ? 'text' : 'password'}
                 placeholder="Shared password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                autoComplete="off"
+                autoComplete={mode === 'create' ? 'new-password' : 'current-password'}
                 required
               />
               {mode === 'create' && (
