@@ -136,7 +136,7 @@ export const ParticipantsPanel: React.FC<ParticipantsPanelProps> = ({
         )}
       </div>
 
-      <form onSubmit={handleAdd} className="inline-add">
+      <form onSubmit={handleAdd} className="inline-add" autoComplete="off">
         <label className="sr-only" htmlFor="input-add-participant">
           Add participant name
         </label>
@@ -144,9 +144,10 @@ export const ParticipantsPanel: React.FC<ParticipantsPanelProps> = ({
           id="input-add-participant"
           className="input input-sm"
           type="text"
-          placeholder="Add person"
+          placeholder="Add person (e.g., Dave)"
           value={newName}
           onChange={(e) => setNewName(e.target.value)}
+          autoComplete="off"
         />
         <button id="btn-add-participant" type="submit" className="btn btn-secondary btn-sm">
           Add
