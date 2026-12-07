@@ -1,40 +1,107 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function isAdmin() {
+      // IMPORTANT: Replace with your Admin UID from Firebase Console -> Authentication -> Users
+      // (also displayed in the Admin Portal header after signing in)
+      return request.auth != null && request.auth.uid == 'REPLACE_WITH_YOUR_ADMIN_UID';
+    }
+
     function isValidTripId(tripId) {
       return tripId.matches('^[a-f0-9]{64}$');
     }
 
+    function isHex64(val) {
+      return val is string && val.matches('^[a-f0-9]{64}$');
+    }
+
     function isValidTripPayload(data) {
-      return data.keys().hasOnly(['salt', 'iv', 'ciphertext', 'updatedAt', 'createdAt'])
+      return data.keys().hasOnly([
+          'salt',
+          'iv',
+          'ciphertext',
+          'iterations',
+          'updatedAt',
+          'createdAt',
+          'writeSeq',
+          'writeVerifier',
+          'writeProof'
+        ])
         && data.salt is string && data.salt.size() > 0 && data.salt.size() < 256
         && data.iv is string && data.iv.size() > 0 && data.iv.size() < 256
-        && data.ciphertext is string && data.ciphertext.size() > 0 && data.ciphertext.size() < 900000
+        && data.ciphertext is string && data.ciphertext.size() > 0 && data.ciphertext.size() < 500000
         && data.updatedAt is string
-        && (!('createdAt' in data) || data.createdAt is string);
+        && (!('createdAt' in data) || data.createdAt is string)
+        && (!('iterations' in data) || (data.iterations is int && data.iterations >= 150000 && data.iterations <= 2000000))
+        && data.writeSeq is int && data.writeSeq >= 0
+        && isHex64(data.writeVerifier);
+    }
+
+    function isValidTripUpdate() {
+      // Legacy trips created before writeVerifier existed can be upgraded once
+      let isLegacyUpgrade = !('writeVerifier' in resource.data)
+        && request.resource.data.writeSeq == 1;
+
+      // Protected trips must prove knowledge of the Trip Password via one-time hash chain proof
+      let isAuthorizedChain = ('writeVerifier' in resource.data)
+        && ('writeSeq' in resource.data)
+        && request.resource.data.writeSeq == resource.data.writeSeq + 1
+        && ('writeProof' in request.resource.data)
+        && isHex64(request.resource.data.writeProof)
+        && hashing.sha256(request.resource.data.writeProof).toHexString().lower() == resource.data.writeVerifier;
+
+      // Preserve original createdAt if present
+      let createdAtPreserved = !('createdAt' in resource.data)
+        || request.resource.data.createdAt == resource.data.createdAt;
+
+      return (isLegacyUpgrade || isAuthorizedChain) && createdAtPreserved;
+    }
+
+    function isValidCounterIncrement(field) {
+      let oldVal = (resource != null && field in resource.data && resource.data[field] is int)
+        ? resource.data[field]
+        : 0;
+      return !(field in request.resource.data)
+        || (request.resource.data[field] is int
+            && request.resource.data[field] >= oldVal
+            && request.resource.data[field] <= oldVal + 1);
+    }
+
+    function isValidAnalyticsWrite() {
+      return request.resource.data.keys().hasOnly(['reads', 'writes', 'tripsCreated', 'updatedAt'])
+        && request.resource.data.updatedAt is string
+        && isValidCounterIncrement('reads')
+        && isValidCounterIncrement('writes')
+        && isValidCounterIncrement('tripsCreated');
     }
 
     match /trips/{tripId} {
-      // Anyone with the deterministic SHA-256 tripId can fetch, create, or update the encrypted blob
+      // Anyone with the deterministic SHA-256 tripId can fetch the encrypted blob
       allow get: if isValidTripId(tripId);
-      allow create, update: if isValidTripId(tripId) && isValidTripPayload(request.resource.data);
 
-      // Only the authenticated Admin can list or delete trip documents
-      allow list, delete: if request.auth != null;
+      // New trip creation must start at writeSeq == 0 with a valid verifier
+      allow create: if isValidTripId(tripId)
+        && isValidTripPayload(request.resource.data)
+        && request.resource.data.writeSeq == 0;
+
+      // Updates must prove knowledge of the Trip Password via one-time writeProof
+      allow update: if isValidTripId(tripId)
+        && isValidTripPayload(request.resource.data)
+        && isValidTripUpdate();
+
+      // Only the pinned Admin UID can list or delete trip documents
+      allow list, delete: if isAdmin();
     }
 
     match /analytics/{docId} {
-      // Only authenticated Admin can read analytics
-      allow read: if request.auth != null;
-      // Clients can atomically increment usage counters
-      allow create, update: if docId == 'global'
-        && request.resource.data.keys().hasOnly(['reads', 'writes', 'tripsCreated', 'updatedAt']);
+      allow read: if isAdmin();
+      allow create, update: if docId == 'global' && isValidAnalyticsWrite();
     }
 
     match /analytics/daily/days/{dayId} {
-      allow read: if request.auth != null;
+      allow read: if isAdmin();
       allow create, update: if dayId.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
-        && request.resource.data.keys().hasOnly(['reads', 'writes', 'tripsCreated', 'updatedAt']);
+        && isValidAnalyticsWrite();
     }
   }
 }
