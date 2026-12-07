@@ -48,6 +48,7 @@ export interface EncryptedPayload {
   salt: string;
   iv: string;
   ciphertext: string;
+  iterations?: number;
 }
 
 export type SyncStatus = 'idle' | 'syncing' | 'saved' | 'error';
