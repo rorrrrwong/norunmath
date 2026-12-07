@@ -5,7 +5,7 @@ import {
   signOut,
   type User,
 } from 'firebase/auth';
-import { auth } from '../lib/firebase';
+import { auth, authReady } from '../lib/firebase';
 import {
   deleteEncryptedTrip,
   fetchFirebaseAdminAnalytics,
@@ -99,6 +99,7 @@ export const AdminPortal: React.FC = () => {
     setAuthError(null);
     setSigningIn(true);
     try {
+      await authReady;
       await signInWithEmailAndPassword(auth, email.trim(), password);
       setPassword('');
     } catch (err) {
@@ -211,7 +212,8 @@ export const AdminPortal: React.FC = () => {
             </span>
           </div>
           <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-            Firebase Spark Quota &amp; GitHub API Usage Monitor
+            Firebase Spark Quota &amp; GitHub API Usage Monitor · UID:{' '}
+            <span className="mono">{user.uid}</span>
           </div>
         </div>
 
