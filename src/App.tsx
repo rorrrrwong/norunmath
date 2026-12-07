@@ -75,7 +75,7 @@ const TripWorkspace: React.FC<{ initialTripName: string }> = ({ initialTripName 
           try {
             const encrypted = await encryptTripPayload(snapshot, targetPassword);
             lastSavedCiphertextRef.current = encrypted.ciphertext;
-            await saveEncryptedTrip(targetTripId, encrypted, isNew);
+            await saveEncryptedTrip(targetTripId, encrypted, targetPassword, isNew);
 
             if (pendingSaveRef.current) {
               continue;
