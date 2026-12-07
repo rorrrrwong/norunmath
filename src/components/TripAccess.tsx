@@ -56,6 +56,11 @@ export const TripAccess: React.FC<TripAccessProps> = ({
         const tripData = await decryptTripPayload(encrypted, password);
         onTripLoaded({ tripId, tripData, password, isNew: false });
       } else {
+        if (password.length < 6) {
+          setError('Please choose a Trip Password with at least 6 characters.');
+          return;
+        }
+
         const existing = await fetchEncryptedTrip(tripId);
         if (existing) {
           setError(
