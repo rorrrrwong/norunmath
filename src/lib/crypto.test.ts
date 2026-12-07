@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { decryptTripPayload, deriveTripId, encryptTripPayload } from './crypto';
+import {
+  decryptTripPayload,
+  deriveTripId,
+  deriveWriteAuthStep,
+  encryptTripPayload,
+} from './crypto';
 import type { TripData } from '../types';
 
 describe('zero-knowledge crypto', () => {
@@ -10,7 +15,7 @@ describe('zero-knowledge crypto', () => {
     expect(id1).toMatch(/^[a-f0-9]{64}$/);
   });
 
-  it('encrypts and decrypts trip payload with PBKDF2 + AES-256-GCM', async () => {
+  it('encrypts and decrypts trip payload with PBKDF2 (600k) + AES-256-GCM', async () => {
     const sampleTrip: TripData = {
       version: 1,
       tripName: 'Kyoto Autumn',
@@ -27,10 +32,30 @@ describe('zero-knowledge crypto', () => {
     expect(encrypted.salt).toBeTruthy();
     expect(encrypted.iv).toBeTruthy();
     expect(encrypted.ciphertext).toBeTruthy();
+    expect(encrypted.iterations).toBe(600_000);
     expect(encrypted.ciphertext).not.toContain('Kyoto');
 
     const decrypted = await decryptTripPayload(encrypted, 'super-secret-pass');
     expect(decrypted).toEqual(sampleTrip);
+  });
+
+  it('chains one-time write proofs cleanly across sequence numbers', async () => {
+    const tripId = await deriveTripId('Chain Test');
+    const step0 = await deriveWriteAuthStep(tripId, 'my-secret-pw', 0);
+    const step1 = await deriveWriteAuthStep(tripId, 'my-secret-pw', 1);
+
+    expect(step0.writeVerifier).toMatch(/^[a-f0-9]{64}$/);
+    expect(step1.writeProof).toMatch(/^[a-f0-9]{64}$/);
+
+    // Verify SHA-256(step1.writeProof) === step0.writeVerifier
+    const digest = await globalThis.crypto.subtle.digest(
+      'SHA-256',
+      new TextEncoder().encode(step1.writeProof)
+    );
+    const hex = Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+    expect(hex).toBe(step0.writeVerifier);
   });
 
   it('rejects wrong password on decryption', async () => {
