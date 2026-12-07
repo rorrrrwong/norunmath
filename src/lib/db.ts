@@ -9,12 +9,16 @@ import {
   onSnapshot,
   setDoc,
 } from 'firebase/firestore';
+import { deriveWriteAuthStep } from './crypto';
 import { db } from './firebase';
 import type { EncryptedPayload } from '../types';
 
 export const GITHUB_OWNER = 'rorrrrwong';
 export const GITHUB_REPO = 'norunmath';
 export const PAGES_BASE_URL = 'https://rorrrrwong.github.io/norunmath/';
+
+// In-memory write sequence tracker per tripId for optimistic write-proof chaining
+const tripWriteSeqCache = new Map<string, number>();
 
 function todayKey(): string {
   return new Date().toISOString().slice(0, 10);
@@ -41,38 +45,91 @@ export async function fetchEncryptedTrip(tripId: string): Promise<EncryptedPaylo
   void trackUsage('read');
 
   if (!snap.exists()) {
+    tripWriteSeqCache.delete(tripId);
     return null;
   }
 
-  const data = snap.data() as Partial<EncryptedPayload>;
+  const data = snap.data() as Partial<EncryptedPayload> & { writeSeq?: number };
   if (!data.salt || !data.iv || !data.ciphertext) {
     throw new Error('Stored trip document is malformed.');
+  }
+
+  if (typeof data.writeSeq === 'number') {
+    tripWriteSeqCache.set(tripId, data.writeSeq);
+  } else {
+    tripWriteSeqCache.set(tripId, 0);
   }
 
   return {
     salt: data.salt,
     iv: data.iv,
     ciphertext: data.ciphertext,
+    iterations: typeof data.iterations === 'number' ? data.iterations : undefined,
   };
+}
+
+async function writeTripDoc(
+  tripId: string,
+  payload: EncryptedPayload,
+  password: string,
+  isNew: boolean,
+  nextSeq: number
+): Promise<void> {
+  const ref = doc(db, 'trips', tripId);
+  const now = new Date().toISOString();
+  const { writeProof, writeVerifier } = await deriveWriteAuthStep(
+    tripId,
+    password,
+    nextSeq
+  );
+
+  const docData: Record<string, string | number> = {
+    salt: payload.salt,
+    iv: payload.iv,
+    ciphertext: payload.ciphertext,
+    updatedAt: now,
+    writeSeq: nextSeq,
+    writeVerifier,
+  };
+  if (typeof payload.iterations === 'number') {
+    docData.iterations = payload.iterations;
+  }
+  if (isNew) {
+    docData.createdAt = now;
+  } else {
+    docData.writeProof = writeProof;
+  }
+
+  await setDoc(ref, docData, { merge: true });
+  tripWriteSeqCache.set(tripId, nextSeq);
 }
 
 export async function saveEncryptedTrip(
   tripId: string,
   payload: EncryptedPayload,
+  password: string,
   isNew = false
 ): Promise<void> {
-  const ref = doc(db, 'trips', tripId);
-  const now = new Date().toISOString();
-  const docData: Record<string, string> = {
-    salt: payload.salt,
-    iv: payload.iv,
-    ciphertext: payload.ciphertext,
-    updatedAt: now,
-  };
-  if (isNew) {
-    docData.createdAt = now;
+  const nextSeq = isNew ? 0 : (tripWriteSeqCache.get(tripId) ?? 0) + 1;
+
+  try {
+    await writeTripDoc(tripId, payload, password, isNew, nextSeq);
+  } catch (err) {
+    // If another collaborator incremented writeSeq before our snapshot arrived, sync seq & retry once
+    if (!isNew && err instanceof Error && err.message.includes('permission')) {
+      const snap = await getDocFromServer(doc(db, 'trips', tripId));
+      if (snap.exists()) {
+        const remoteSeq = (snap.data() as { writeSeq?: number }).writeSeq;
+        const retrySeq = typeof remoteSeq === 'number' ? remoteSeq + 1 : 1;
+        await writeTripDoc(tripId, payload, password, false, retrySeq);
+      } else {
+        throw err;
+      }
+    } else {
+      throw err;
+    }
   }
-  await setDoc(ref, docData, { merge: true });
+
   void trackUsage(isNew ? 'create' : 'write');
 }
 
@@ -86,12 +143,16 @@ export function subscribeToTrip(
     ref,
     (snap) => {
       if (!snap.exists()) return;
-      const data = snap.data() as Partial<EncryptedPayload>;
+      const data = snap.data() as Partial<EncryptedPayload> & { writeSeq?: number };
+      if (typeof data.writeSeq === 'number') {
+        tripWriteSeqCache.set(tripId, data.writeSeq);
+      }
       if (data.salt && data.iv && data.ciphertext) {
         onUpdate({
           salt: data.salt,
           iv: data.iv,
           ciphertext: data.ciphertext,
+          iterations: typeof data.iterations === 'number' ? data.iterations : undefined,
         });
       }
     },
