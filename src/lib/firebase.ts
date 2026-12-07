@@ -18,4 +18,4 @@ export const db = getFirestore(app);
 export const auth = getAuth(app);
 
 // Keep admin session strictly in memory (consistent with zero-localStorage policy)
-void setPersistence(auth, inMemoryPersistence);
+export const authReady = setPersistence(auth, inMemoryPersistence);
