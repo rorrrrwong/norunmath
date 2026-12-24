@@ -35,12 +35,21 @@ export interface Expense {
   updatedAt: string;
 }
 
+export interface PaymentRoute {
+  id: string;
+  fromId: string;
+  toId: string;
+  amount?: number; // Optional fixed amount in default trip currency
+}
+
 export interface TripData {
   version: 1;
   tripName: string;
   defaultCurrency: string;
   participants: Participant[];
   expenses: Expense[];
+  coveredBy?: Record<string, string>; // coveredParticipantId -> coveringPayerId
+  paymentRoutes?: PaymentRoute[];
   updatedAt: string;
 }
 
@@ -67,10 +76,12 @@ export interface SettlementTransfer {
   toId: string;
   toName: string;
   amountCents: number;
+  isCustom?: boolean;
 }
 
 export interface TripSummary {
   totalTripSpendCents: number;
   participantSummaries: ParticipantSummary[];
   settlements: SettlementTransfer[];
+  routeAppliedCents?: Record<string, number>;
 }
