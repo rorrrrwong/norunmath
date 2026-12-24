@@ -246,7 +246,7 @@ describe('computeTripSummary & greedy settlement', () => {
     expect(aliceRow?.netBalanceCents).toBe(-10000);
     expect(bobRow?.netBalanceCents).toBe(-10000);
 
-    // Who Owes Whom merges Bob into Alice
+    // Who Owes Whom merges Bob into Alice externally and appends Bob pays Alice [Custom]
     expect(summary.settlements).toEqual([
       {
         fromId: 'a',
@@ -254,6 +254,110 @@ describe('computeTripSummary & greedy settlement', () => {
         toId: 'c',
         toName: 'Carol',
         amountCents: 20000,
+      },
+      {
+        fromId: 'b',
+        fromName: 'Bob',
+        toId: 'a',
+        toName: 'Alice',
+        amountCents: 10000,
+        isCustom: true,
+      },
+    ]);
+  });
+
+  it('shows mirror B pays A [Custom] row when covered participant has positive credit', () => {
+    const trip: TripData = {
+      version: 1,
+      tripName: 'Covered Credit Trip',
+      defaultCurrency: 'HKD',
+      participants: [
+        { id: 'a', name: 'Alice' },
+        { id: 'b', name: 'Bob' },
+        { id: 'c', name: 'Carol' },
+      ],
+      expenses: [
+        {
+          id: 'e1',
+          description: 'Hotel',
+          date: '2026-12-01',
+          amount: 300,
+          currency: 'HKD',
+          exchangeRate: 1,
+          payers: [{ participantId: 'b', amount: 300 }],
+          splitMode: 'equal',
+          splits: [
+            { participantId: 'a', included: true },
+            { participantId: 'b', included: true },
+            { participantId: 'c', included: true },
+          ],
+          createdAt: '2026-12-01T00:00:00Z',
+          updatedAt: '2026-12-01T00:00:00Z',
+        },
+      ],
+      coveredBy: { b: 'a' },
+      updatedAt: '2026-12-01T00:00:00Z',
+    };
+
+    const summary = computeTripSummary(trip);
+    // Alice -100, Bob +200, Carol -100 => Carol pays Alice (incl. Bob) 100, Alice pays Bob 200 [Custom]
+    expect(summary.settlements).toEqual([
+      {
+        fromId: 'c',
+        fromName: 'Carol',
+        toId: 'a',
+        toName: 'Alice (incl. Bob)',
+        amountCents: 10000,
+      },
+      {
+        fromId: 'a',
+        fromName: 'Alice',
+        toId: 'b',
+        toName: 'Bob',
+        amountCents: 20000,
+        isCustom: true,
+      },
+    ]);
+  });
+
+  it('omits internal covered-by row when covered participant net balance is zero', () => {
+    const trip: TripData = {
+      version: 1,
+      tripName: 'Covered Zero Trip',
+      defaultCurrency: 'HKD',
+      participants: [
+        { id: 'a', name: 'Alice' },
+        { id: 'b', name: 'Bob' },
+        { id: 'c', name: 'Carol' },
+      ],
+      expenses: [
+        {
+          id: 'e1',
+          description: 'Coffee',
+          date: '2026-12-01',
+          amount: 100,
+          currency: 'HKD',
+          exchangeRate: 1,
+          payers: [{ participantId: 'c', amount: 100 }],
+          splitMode: 'exact',
+          exactCurrency: 'trip',
+          splits: [{ participantId: 'a', included: true, exactAmount: 100 }],
+          createdAt: '2026-12-01T00:00:00Z',
+          updatedAt: '2026-12-01T00:00:00Z',
+        },
+      ],
+      coveredBy: { b: 'a' },
+      updatedAt: '2026-12-01T00:00:00Z',
+    };
+
+    const summary = computeTripSummary(trip);
+    expect(summary.settlements).toEqual([
+      {
+        fromId: 'a',
+        fromName: 'Alice (incl. Bob)',
+        toId: 'c',
+        toName: 'Carol',
+        amountCents: 10000,
       },
     ]);
   });
