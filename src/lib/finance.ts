@@ -233,6 +233,29 @@ export function validateExpense(expense: Expense): string | null {
   return null;
 }
 
+/**
+ * Resolve a participant to their top-level covering payer, with cycle protection.
+ */
+export function resolveRootPayer(
+  participantId: string,
+  coveredBy?: Record<string, string>
+): string {
+  if (!coveredBy) return participantId;
+  let current = participantId;
+  const visited = new Set<string>();
+  while (coveredBy[current]) {
+    if (visited.has(current)) {
+      // Cycle guard: ignore cyclic mapping
+      return participantId;
+    }
+    visited.add(current);
+    const next = coveredBy[current];
+    if (next === current) break;
+    current = next;
+  }
+  return current;
+}
+
 export function computeTripSummary(trip: TripData): TripSummary {
   const paidMap: Record<string, number> = {};
   const shareMap: Record<string, number> = {};
@@ -265,6 +288,7 @@ export function computeTripSummary(trip: TripData): TripSummary {
     new Set([...Object.keys(paidMap), ...Object.keys(shareMap)])
   );
 
+  // Individual balances stay completely unchanged
   const participantSummaries: ParticipantSummary[] = allIds.map((pid) => {
     const totalPaidCents = paidMap[pid] ?? 0;
     const totalFairShareCents = shareMap[pid] ?? 0;
@@ -277,16 +301,104 @@ export function computeTripSummary(trip: TripData): TripSummary {
     };
   });
 
-  // Greedy debt simplification
-  const debtors = participantSummaries
-    .filter((p) => p.netBalanceCents < 0)
-    .map((p) => ({ id: p.participantId, name: p.name, amount: -p.netBalanceCents }));
+  // 1. Apply "Pay on behalf of" (coveredBy) merging for Who Owes Whom only
+  const validIds = new Set(allIds);
+  const activeCoveredBy: Record<string, string> = {};
+  if (trip.coveredBy) {
+    for (const [coveredId, payerId] of Object.entries(trip.coveredBy)) {
+      if (coveredId !== payerId && validIds.has(coveredId) && validIds.has(payerId)) {
+        activeCoveredBy[coveredId] = payerId;
+      }
+    }
+  }
 
-  const creditors = participantSummaries
-    .filter((p) => p.netBalanceCents > 0)
-    .map((p) => ({ id: p.participantId, name: p.name, amount: p.netBalanceCents }));
+  const effectiveBalanceMap: Record<string, number> = {};
+  const coveredNamesMap: Record<string, string[]> = {};
 
-  const settlements: SettlementTransfer[] = [];
+  for (const p of participantSummaries) {
+    const rootId = resolveRootPayer(p.participantId, activeCoveredBy);
+    effectiveBalanceMap[rootId] = (effectiveBalanceMap[rootId] ?? 0) + p.netBalanceCents;
+    if (rootId !== p.participantId) {
+      if (!coveredNamesMap[rootId]) coveredNamesMap[rootId] = [];
+      coveredNamesMap[rootId].push(p.name);
+    }
+  }
+
+  const getDisplayName = (pid: string): string => {
+    const baseName = nameMap[pid] ?? 'Unknown';
+    const covered = coveredNamesMap[pid];
+    if (!covered || covered.length === 0) return baseName;
+    return `${baseName} (incl. ${covered.join(', ')})`;
+  };
+
+  // Directional transfer accumulator so same-direction custom + greedy merge cleanly
+  const transferOrder: string[] = [];
+  const transferMap = new Map<
+    string,
+    { fromId: string; toId: string; amountCents: number; isCustom: boolean }
+  >();
+
+  const addTransfer = (
+    fromId: string,
+    toId: string,
+    amountCents: number,
+    isCustom: boolean
+  ) => {
+    if (amountCents <= 0 || fromId === toId) return;
+    const key = `${fromId}->${toId}`;
+    const existing = transferMap.get(key);
+    if (existing) {
+      existing.amountCents += amountCents;
+      if (isCustom) existing.isCustom = true;
+    } else {
+      transferOrder.push(key);
+      transferMap.set(key, { fromId, toId, amountCents, isCustom });
+    }
+  };
+
+  // 2. Apply custom "From pays To" routes in order before greedy settlement
+  const routeAppliedCents: Record<string, number> = {};
+  const routes = trip.paymentRoutes ?? [];
+
+  for (const route of routes) {
+    const fromValid = route.fromId in effectiveBalanceMap;
+    const toValid = route.toId in effectiveBalanceMap;
+    if (!fromValid || !toValid || route.fromId === route.toId) {
+      routeAppliedCents[route.id] = 0;
+      continue;
+    }
+
+    const fromBal = effectiveBalanceMap[route.fromId] ?? 0;
+    const toBal = effectiveBalanceMap[route.toId] ?? 0;
+    let transferCents = 0;
+
+    if (
+      typeof route.amount === 'number' &&
+      Number.isFinite(route.amount) &&
+      route.amount > 0
+    ) {
+      transferCents = toCents(route.amount);
+    } else if (fromBal < 0) {
+      transferCents = toBal > 0 ? Math.min(-fromBal, toBal) : -fromBal;
+    }
+
+    routeAppliedCents[route.id] = transferCents;
+
+    if (transferCents > 0) {
+      effectiveBalanceMap[route.fromId] = fromBal + transferCents;
+      effectiveBalanceMap[route.toId] = toBal - transferCents;
+      addTransfer(route.fromId, route.toId, transferCents, true);
+    }
+  }
+
+  // 3. Greedy debt simplification on remaining balances
+  const debtors = Object.entries(effectiveBalanceMap)
+    .filter(([, bal]) => bal < 0)
+    .map(([id, bal]) => ({ id, name: nameMap[id] ?? 'Unknown', amount: -bal }));
+
+  const creditors = Object.entries(effectiveBalanceMap)
+    .filter(([, bal]) => bal > 0)
+    .map(([id, bal]) => ({ id, name: nameMap[id] ?? 'Unknown', amount: bal }));
 
   while (debtors.length > 0 && creditors.length > 0) {
     debtors.sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name));
@@ -297,13 +409,7 @@ export function computeTripSummary(trip: TripData): TripSummary {
     const transfer = Math.min(debtor.amount, creditor.amount);
 
     if (transfer > 0) {
-      settlements.push({
-        fromId: debtor.id,
-        fromName: debtor.name,
-        toId: creditor.id,
-        toName: creditor.name,
-        amountCents: transfer,
-      });
+      addTransfer(debtor.id, creditor.id, transfer, false);
     }
 
     debtor.amount -= transfer;
@@ -313,9 +419,25 @@ export function computeTripSummary(trip: TripData): TripSummary {
     if (creditor.amount <= 0) creditors.shift();
   }
 
+  const settlements: SettlementTransfer[] = transferOrder.map((key) => {
+    const entry = transferMap.get(key)!;
+    const item: SettlementTransfer = {
+      fromId: entry.fromId,
+      fromName: getDisplayName(entry.fromId),
+      toId: entry.toId,
+      toName: getDisplayName(entry.toId),
+      amountCents: entry.amountCents,
+    };
+    if (entry.isCustom) {
+      item.isCustom = true;
+    }
+    return item;
+  });
+
   return {
     totalTripSpendCents,
     participantSummaries,
     settlements,
+    ...(routes.length > 0 ? { routeAppliedCents } : {}),
   };
 }
