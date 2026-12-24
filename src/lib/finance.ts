@@ -314,6 +314,11 @@ export function computeTripSummary(trip: TripData): TripSummary {
 
   const effectiveBalanceMap: Record<string, number> = {};
   const coveredNamesMap: Record<string, string[]> = {};
+  const coveredEntries: {
+    participantId: string;
+    rootId: string;
+    netBalanceCents: number;
+  }[] = [];
 
   for (const p of participantSummaries) {
     const rootId = resolveRootPayer(p.participantId, activeCoveredBy);
@@ -321,6 +326,11 @@ export function computeTripSummary(trip: TripData): TripSummary {
     if (rootId !== p.participantId) {
       if (!coveredNamesMap[rootId]) coveredNamesMap[rootId] = [];
       coveredNamesMap[rootId].push(p.name);
+      coveredEntries.push({
+        participantId: p.participantId,
+        rootId,
+        netBalanceCents: p.netBalanceCents,
+      });
     }
   }
 
@@ -433,6 +443,21 @@ export function computeTripSummary(trip: TripData): TripSummary {
     }
     return item;
   });
+
+  // 4. Append internal covered-by rows after external transfers
+  for (const entry of coveredEntries) {
+    if (entry.netBalanceCents === 0) continue;
+    const fromId = entry.netBalanceCents < 0 ? entry.participantId : entry.rootId;
+    const toId = entry.netBalanceCents < 0 ? entry.rootId : entry.participantId;
+    settlements.push({
+      fromId,
+      fromName: nameMap[fromId] ?? 'Unknown',
+      toId,
+      toName: nameMap[toId] ?? 'Unknown',
+      amountCents: Math.abs(entry.netBalanceCents),
+      isCustom: true,
+    });
+  }
 
   return {
     totalTripSpendCents,
