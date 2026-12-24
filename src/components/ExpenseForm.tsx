@@ -146,6 +146,28 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({
     );
   }
 
+  const allIncluded =
+    participants.length > 0 &&
+    participants.every((p) => splits.find((s) => s.participantId === p.id)?.included);
+
+  function handleToggleSelectAll() {
+    const nextIncluded = !allIncluded;
+    setSplits((prev) =>
+      participants.map((p) => {
+        const existing = prev.find((s) => s.participantId === p.id);
+        return existing
+          ? { ...existing, included: nextIncluded }
+          : {
+              participantId: p.id,
+              included: nextIncluded,
+              weight: 1,
+              percentage: Number((100 / participants.length).toFixed(2)),
+              exactAmount: 0,
+            };
+      })
+    );
+  }
+
   const draftExpense: Expense = useMemo(
     () => ({
       id: initialExpense?.id ?? `exp_${Date.now()}`,
@@ -371,7 +393,17 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({
 
           {/* Split Mode */}
           <div className="field">
-            <span className="field-label">Split Mode</span>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span className="field-label">Split Mode</span>
+              <button
+                id="btn-toggle-select-all"
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={handleToggleSelectAll}
+              >
+                {allIncluded ? 'Unselect All' : 'Select All'}
+              </button>
+            </div>
             <div className="segmented segmented-full" role="tablist" aria-label="Split mode">
               {(
                 [
