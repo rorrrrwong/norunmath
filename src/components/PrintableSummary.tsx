@@ -85,6 +85,11 @@ export const PrintableSummary: React.FC<PrintableSummaryProps> = ({
               <div key={`${s.fromId}-${s.toId}`} className="settlement-row">
                 <div>
                   <strong>{s.fromName}</strong> pays <strong>{s.toName}</strong>
+                  {s.isCustom && (
+                    <span className="badge" style={{ marginLeft: '6px' }}>
+                      Custom
+                    </span>
+                  )}
                 </div>
                 <div className="mono" style={{ fontWeight: 700 }}>
                   {formatMoney(s.amountCents, tripData.defaultCurrency)}
