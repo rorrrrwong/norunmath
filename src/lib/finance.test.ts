@@ -4,6 +4,7 @@ import {
   computeExpenseSharesCents,
   computeTripSummary,
   distributeByWeights,
+  resolveRootPayer,
   validateExpense,
 } from './finance';
 import type { Expense, TripData } from '../types';
@@ -201,6 +202,213 @@ describe('computeTripSummary & greedy settlement', () => {
         toId: 'a',
         toName: 'Alice',
         amountCents: 15000,
+      },
+    ]);
+  });
+
+  it('merges covered participant balances into payer only in Who Owes Whom', () => {
+    const trip: TripData = {
+      version: 1,
+      tripName: 'Family Trip',
+      defaultCurrency: 'HKD',
+      participants: [
+        { id: 'a', name: 'Alice' },
+        { id: 'b', name: 'Bob' },
+        { id: 'c', name: 'Carol' },
+      ],
+      expenses: [
+        {
+          id: 'e1',
+          description: 'Dinner',
+          date: '2026-12-01',
+          amount: 300,
+          currency: 'HKD',
+          exchangeRate: 1,
+          payers: [{ participantId: 'c', amount: 300 }],
+          splitMode: 'equal',
+          splits: [
+            { participantId: 'a', included: true },
+            { participantId: 'b', included: true },
+            { participantId: 'c', included: true },
+          ],
+          createdAt: '2026-12-01T00:00:00Z',
+          updatedAt: '2026-12-01T00:00:00Z',
+        },
+      ],
+      coveredBy: { b: 'a' },
+      updatedAt: '2026-12-01T00:00:00Z',
+    };
+
+    const summary = computeTripSummary(trip);
+    // Balances table stays individual
+    const aliceRow = summary.participantSummaries.find((p) => p.participantId === 'a');
+    const bobRow = summary.participantSummaries.find((p) => p.participantId === 'b');
+    expect(aliceRow?.netBalanceCents).toBe(-10000);
+    expect(bobRow?.netBalanceCents).toBe(-10000);
+
+    // Who Owes Whom merges Bob into Alice
+    expect(summary.settlements).toEqual([
+      {
+        fromId: 'a',
+        fromName: 'Alice (incl. Bob)',
+        toId: 'c',
+        toName: 'Carol',
+        amountCents: 20000,
+      },
+    ]);
+  });
+
+  it('guards against cyclic coveredBy mappings', () => {
+    expect(resolveRootPayer('a', { a: 'b', b: 'a' })).toBe('a');
+    expect(resolveRootPayer('b', { a: 'b', b: 'a' })).toBe('b');
+  });
+
+  it('merges same-direction custom route and greedy transfer with isCustom badge', () => {
+    const trip: TripData = {
+      version: 1,
+      tripName: 'Route Merge Test',
+      defaultCurrency: 'HKD',
+      participants: [
+        { id: 'a', name: 'Alice' },
+        { id: 'b', name: 'Bob' },
+        { id: 'c', name: 'Carol' },
+      ],
+      expenses: [
+        {
+          id: 'e1',
+          description: 'Stay',
+          date: '2026-12-01',
+          amount: 300,
+          currency: 'HKD',
+          exchangeRate: 1,
+          payers: [
+            { participantId: 'b', amount: 100 },
+            { participantId: 'c', amount: 200 },
+          ],
+          splitMode: 'exact',
+          exactCurrency: 'trip',
+          splits: [{ participantId: 'a', included: true, exactAmount: 300 }],
+          createdAt: '2026-12-01T00:00:00Z',
+          updatedAt: '2026-12-01T00:00:00Z',
+        },
+      ],
+      paymentRoutes: [{ id: 'r1', fromId: 'a', toId: 'c', amount: 50 }],
+      updatedAt: '2026-12-01T00:00:00Z',
+    };
+
+    const summary = computeTripSummary(trip);
+    expect(summary.routeAppliedCents?.r1).toBe(5000);
+    expect(summary.settlements).toEqual([
+      {
+        fromId: 'a',
+        fromName: 'Alice',
+        toId: 'c',
+        toName: 'Carol',
+        amountCents: 20000,
+        isCustom: true,
+      },
+      {
+        fromId: 'a',
+        fromName: 'Alice',
+        toId: 'b',
+        toName: 'Bob',
+        amountCents: 10000,
+      },
+    ]);
+  });
+
+  it('supports blank-amount pass-through route to a non-creditor', () => {
+    const trip: TripData = {
+      version: 1,
+      tripName: 'Pass-through Test',
+      defaultCurrency: 'HKD',
+      participants: [
+        { id: 'a', name: 'Alice' },
+        { id: 'b', name: 'Bob' },
+        { id: 'c', name: 'Carol' },
+      ],
+      expenses: [
+        {
+          id: 'e1',
+          description: 'Tickets',
+          date: '2026-12-01',
+          amount: 150,
+          currency: 'HKD',
+          exchangeRate: 1,
+          payers: [{ participantId: 'c', amount: 150 }],
+          splitMode: 'exact',
+          exactCurrency: 'trip',
+          splits: [
+            { participantId: 'a', included: true, exactAmount: 100 },
+            { participantId: 'b', included: true, exactAmount: 50 },
+          ],
+          createdAt: '2026-12-01T00:00:00Z',
+          updatedAt: '2026-12-01T00:00:00Z',
+        },
+      ],
+      paymentRoutes: [{ id: 'r1', fromId: 'a', toId: 'b' }],
+      updatedAt: '2026-12-01T00:00:00Z',
+    };
+
+    const summary = computeTripSummary(trip);
+    expect(summary.routeAppliedCents?.r1).toBe(10000);
+    expect(summary.settlements).toEqual([
+      {
+        fromId: 'a',
+        fromName: 'Alice',
+        toId: 'b',
+        toName: 'Bob',
+        amountCents: 10000,
+        isCustom: true,
+      },
+      {
+        fromId: 'b',
+        fromName: 'Bob',
+        toId: 'c',
+        toName: 'Carol',
+        amountCents: 15000,
+      },
+    ]);
+  });
+
+  it('skips blank-amount route when sender is not a debtor', () => {
+    const trip: TripData = {
+      version: 1,
+      tripName: 'Skip Non-Debtor Test',
+      defaultCurrency: 'HKD',
+      participants: [
+        { id: 'a', name: 'Alice' },
+        { id: 'b', name: 'Bob' },
+      ],
+      expenses: [
+        {
+          id: 'e1',
+          description: 'Lunch',
+          date: '2026-12-01',
+          amount: 100,
+          currency: 'HKD',
+          exchangeRate: 1,
+          payers: [{ participantId: 'a', amount: 100 }],
+          splitMode: 'exact',
+          exactCurrency: 'trip',
+          splits: [{ participantId: 'b', included: true, exactAmount: 100 }],
+          createdAt: '2026-12-01T00:00:00Z',
+          updatedAt: '2026-12-01T00:00:00Z',
+        },
+      ],
+      paymentRoutes: [{ id: 'r1', fromId: 'a', toId: 'b' }],
+      updatedAt: '2026-12-01T00:00:00Z',
+    };
+
+    const summary = computeTripSummary(trip);
+    expect(summary.routeAppliedCents?.r1).toBe(0);
+    expect(summary.settlements).toEqual([
+      {
+        fromId: 'b',
+        fromName: 'Bob',
+        toId: 'a',
+        toName: 'Alice',
+        amountCents: 10000,
       },
     ]);
   });
