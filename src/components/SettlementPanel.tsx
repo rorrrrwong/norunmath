@@ -6,12 +6,16 @@ interface SettlementPanelProps {
   summary: TripSummary;
   defaultCurrency: string;
   expenseCount: number;
+  activeRulesCount: number;
+  onCustomize: () => void;
 }
 
 export const SettlementPanel: React.FC<SettlementPanelProps> = ({
   summary,
   defaultCurrency,
   expenseCount,
+  activeRulesCount,
+  onCustomize,
 }) => {
   const [copied, setCopied] = useState(false);
 
@@ -24,7 +28,9 @@ export const SettlementPanel: React.FC<SettlementPanelProps> = ({
         ? ['All settled up!']
         : summary.settlements.map(
             (s) =>
-              `- ${s.fromName} pays ${s.toName} ${formatMoney(s.amountCents, defaultCurrency)}`
+              `- ${s.fromName} pays ${s.toName} ${formatMoney(s.amountCents, defaultCurrency)}${
+                s.isCustom ? ' (custom)' : ''
+              }`
           )),
     ];
     const text = lines.join('\n');
@@ -43,14 +49,24 @@ export const SettlementPanel: React.FC<SettlementPanelProps> = ({
         <h2 id="settlement-heading" className="card-title">
           Balances &amp; Settlement
         </h2>
-        <button
-          id="btn-copy-settlement"
-          type="button"
-          className="btn btn-secondary btn-sm"
-          onClick={handleCopySummary}
-        >
-          {copied ? 'Copied!' : 'Copy Plan'}
-        </button>
+        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+          <button
+            id="btn-customize-settlement"
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={onCustomize}
+          >
+            {activeRulesCount > 0 ? `Customize (${activeRulesCount})` : 'Customize'}
+          </button>
+          <button
+            id="btn-copy-settlement"
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={handleCopySummary}
+          >
+            {copied ? 'Copied!' : 'Copy Plan'}
+          </button>
+        </div>
       </div>
 
       <div className="stat-strip">
@@ -134,6 +150,11 @@ export const SettlementPanel: React.FC<SettlementPanelProps> = ({
                   <strong>{s.fromName}</strong>
                   <span className="settlement-arrow">pays</span>
                   <strong>{s.toName}</strong>
+                  {s.isCustom && (
+                    <span className="badge" style={{ marginLeft: '6px' }}>
+                      Custom
+                    </span>
+                  )}
                 </div>
                 <div className="mono" style={{ fontWeight: 700 }}>
                   {formatMoney(s.amountCents, defaultCurrency)}
