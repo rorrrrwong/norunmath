@@ -4,6 +4,7 @@ import { ExpenseForm } from './components/ExpenseForm';
 import { ExpenseList } from './components/ExpenseList';
 import { ParticipantsPanel } from './components/ParticipantsPanel';
 import { PrintableSummary } from './components/PrintableSummary';
+import { SettlementCustomizeModal } from './components/SettlementCustomizeModal';
 import { SettlementPanel } from './components/SettlementPanel';
 import { TripAccess } from './components/TripAccess';
 import { TripHeader } from './components/TripHeader';
@@ -16,7 +17,7 @@ import {
 import { computeTripSummary } from './lib/finance';
 import { fetchExchangeRate } from './lib/fx';
 import { exportElementToPdf } from './lib/pdf';
-import type { Expense, SyncStatus, TripData } from './types';
+import type { Expense, PaymentRoute, SyncStatus, TripData } from './types';
 
 function parseInitialUrl(): { tripName: string; isAdmin: boolean } {
   const searchParams = new URLSearchParams(window.location.search || '');
@@ -52,6 +53,7 @@ const TripWorkspace: React.FC<{ initialTripName: string }> = ({ initialTripName 
 
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [showExpenseModal, setShowExpenseModal] = useState(false);
+  const [showCustomizeModal, setShowCustomizeModal] = useState(false);
   const summaryRef = useRef<HTMLDivElement>(null);
 
   // Client-side serialized latest-state sync queue
@@ -227,10 +229,24 @@ const TripWorkspace: React.FC<{ initialTripName: string }> = ({ initialTripName 
       })
     );
 
-    if (tripData.expenses.length > 0) {
-      setNoticeBanner(
-        `Default currency changed to ${newCurrency}. Exchange rates for existing expenses were automatically updated — please review them.`
-      );
+    const hasFixedRouteAmounts = (tripData.paymentRoutes ?? []).some(
+      (r) => typeof r.amount === 'number' && r.amount > 0
+    );
+    if (tripData.expenses.length > 0 || hasFixedRouteAmounts) {
+      const parts: string[] = [
+        `Default currency changed to ${newCurrency}.`,
+      ];
+      if (tripData.expenses.length > 0) {
+        parts.push(
+          'Exchange rates for existing expenses were automatically updated — please review them.'
+        );
+      }
+      if (hasFixedRouteAmounts) {
+        parts.push(
+          'Custom payment route fixed amounts remain in the new base currency — please review them.'
+        );
+      }
+      setNoticeBanner(parts.join(' '));
     }
 
     enqueueSave({
@@ -266,11 +282,56 @@ const TripWorkspace: React.FC<{ initialTripName: string }> = ({ initialTripName 
 
   function handleRemoveParticipant(id: string) {
     if (!tripData) return;
+
+    let nextCoveredBy: Record<string, string> | undefined;
+    if (tripData.coveredBy) {
+      const filtered: Record<string, string> = {};
+      for (const [coveredId, payerId] of Object.entries(tripData.coveredBy)) {
+        if (coveredId !== id && payerId !== id) {
+          filtered[coveredId] = payerId;
+        }
+      }
+      nextCoveredBy = Object.keys(filtered).length > 0 ? filtered : undefined;
+    }
+
+    let nextRoutes: PaymentRoute[] | undefined;
+    if (tripData.paymentRoutes) {
+      const filtered = tripData.paymentRoutes.filter(
+        (r) => r.fromId !== id && r.toId !== id
+      );
+      nextRoutes = filtered.length > 0 ? filtered : undefined;
+    }
+
     enqueueSave({
       ...tripData,
       participants: tripData.participants.filter((p) => p.id !== id),
+      coveredBy: nextCoveredBy,
+      paymentRoutes: nextRoutes,
       updatedAt: new Date().toISOString(),
     });
+  }
+
+  function handleSaveSettlementRules(
+    coveredBy: Record<string, string> | undefined,
+    paymentRoutes: PaymentRoute[] | undefined
+  ) {
+    if (!tripData) return;
+    setShowCustomizeModal(false);
+    const nextTrip: TripData = {
+      ...tripData,
+      updatedAt: new Date().toISOString(),
+    };
+    if (coveredBy && Object.keys(coveredBy).length > 0) {
+      nextTrip.coveredBy = coveredBy;
+    } else {
+      delete nextTrip.coveredBy;
+    }
+    if (paymentRoutes && paymentRoutes.length > 0) {
+      nextTrip.paymentRoutes = paymentRoutes;
+    } else {
+      delete nextTrip.paymentRoutes;
+    }
+    enqueueSave(nextTrip);
   }
 
   function handleSaveExpense(expense: Expense) {
@@ -387,6 +448,11 @@ const TripWorkspace: React.FC<{ initialTripName: string }> = ({ initialTripName 
               summary={summary}
               defaultCurrency={tripData.defaultCurrency}
               expenseCount={tripData.expenses.length}
+              activeRulesCount={
+                Object.keys(tripData.coveredBy ?? {}).length +
+                (tripData.paymentRoutes?.length ?? 0)
+              }
+              onCustomize={() => setShowCustomizeModal(true)}
             />
 
             <ParticipantsPanel
@@ -409,6 +475,14 @@ const TripWorkspace: React.FC<{ initialTripName: string }> = ({ initialTripName 
               setShowExpenseModal(false);
               setEditingExpense(null);
             }}
+          />
+        )}
+
+        {showCustomizeModal && (
+          <SettlementCustomizeModal
+            tripData={tripData}
+            onSave={handleSaveSettlementRules}
+            onCancel={() => setShowCustomizeModal(false)}
           />
         )}
       </div>
