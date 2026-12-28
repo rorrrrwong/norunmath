@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { computeTripSummary, formatMoney } from '../lib/finance';
+import { SettlementList } from './SettlementList';
 import type { PaymentRoute, TripData } from '../types';
 
 interface SettlementCustomizeModalProps {
@@ -274,29 +275,11 @@ export const SettlementCustomizeModal: React.FC<SettlementCustomizeModalProps> =
                 Everyone is settled up — no transfers needed.
               </div>
             ) : (
-              <div className="settlement-list" style={{ marginTop: 0 }}>
-                {previewSummary.settlements.map((s) => (
-                  <div
-                    key={`preview-${s.fromId}-${s.toId}`}
-                    className="settlement-row"
-                    style={{ padding: '8px 11px', fontSize: '0.84rem' }}
-                  >
-                    <div>
-                      <strong>{s.fromName}</strong>
-                      <span className="settlement-arrow">pays</span>
-                      <strong>{s.toName}</strong>
-                      {s.isCustom && (
-                        <span className="badge" style={{ marginLeft: '6px' }}>
-                          Custom
-                        </span>
-                      )}
-                    </div>
-                    <div className="mono" style={{ fontWeight: 700 }}>
-                      {formatMoney(s.amountCents, defaultCurrency)}
-                    </div>
-                  </div>
-                ))}
-              </div>
+              <SettlementList
+                settlements={previewSummary.settlements}
+                defaultCurrency={defaultCurrency}
+                compact
+              />
             )}
           </div>
 
