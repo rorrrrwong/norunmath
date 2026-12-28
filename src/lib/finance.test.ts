@@ -4,6 +4,7 @@ import {
   computeExpenseSharesCents,
   computeTripSummary,
   distributeByWeights,
+  groupSettlementsByPayer,
   validateExpense,
 } from './finance';
 import type { Expense, TripData } from '../types';
@@ -351,6 +352,34 @@ describe('computeTripSummary & greedy settlement', () => {
         toId: 'a',
         toName: 'Alice',
         amountCents: 10000,
+      },
+    ]);
+  });
+
+  it('groups transfers by payer preserving order and computing totals', () => {
+    const groups = groupSettlementsByPayer([
+      { fromId: 'a', fromName: 'Alice', toId: 'b', toName: 'Bob', amountCents: 10000, isCustom: true },
+      { fromId: 'd', fromName: 'Dave', toId: 'c', toName: 'Carol', amountCents: 5000 },
+      { fromId: 'a', fromName: 'Alice', toId: 'c', toName: 'Carol', amountCents: 20000 },
+    ]);
+
+    expect(groups).toEqual([
+      {
+        fromId: 'a',
+        fromName: 'Alice',
+        totalCents: 30000,
+        transfers: [
+          { fromId: 'a', fromName: 'Alice', toId: 'b', toName: 'Bob', amountCents: 10000, isCustom: true },
+          { fromId: 'a', fromName: 'Alice', toId: 'c', toName: 'Carol', amountCents: 20000 },
+        ],
+      },
+      {
+        fromId: 'd',
+        fromName: 'Dave',
+        totalCents: 5000,
+        transfers: [
+          { fromId: 'd', fromName: 'Dave', toId: 'c', toName: 'Carol', amountCents: 5000 },
+        ],
       },
     ]);
   });
