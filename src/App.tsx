@@ -283,17 +283,6 @@ const TripWorkspace: React.FC<{ initialTripName: string }> = ({ initialTripName 
   function handleRemoveParticipant(id: string) {
     if (!tripData) return;
 
-    let nextCoveredBy: Record<string, string> | undefined;
-    if (tripData.coveredBy) {
-      const filtered: Record<string, string> = {};
-      for (const [coveredId, payerId] of Object.entries(tripData.coveredBy)) {
-        if (coveredId !== id && payerId !== id) {
-          filtered[coveredId] = payerId;
-        }
-      }
-      nextCoveredBy = Object.keys(filtered).length > 0 ? filtered : undefined;
-    }
-
     let nextRoutes: PaymentRoute[] | undefined;
     if (tripData.paymentRoutes) {
       const filtered = tripData.paymentRoutes.filter(
@@ -305,27 +294,18 @@ const TripWorkspace: React.FC<{ initialTripName: string }> = ({ initialTripName 
     enqueueSave({
       ...tripData,
       participants: tripData.participants.filter((p) => p.id !== id),
-      coveredBy: nextCoveredBy,
       paymentRoutes: nextRoutes,
       updatedAt: new Date().toISOString(),
     });
   }
 
-  function handleSaveSettlementRules(
-    coveredBy: Record<string, string> | undefined,
-    paymentRoutes: PaymentRoute[] | undefined
-  ) {
+  function handleSaveSettlementRules(paymentRoutes: PaymentRoute[] | undefined) {
     if (!tripData) return;
     setShowCustomizeModal(false);
     const nextTrip: TripData = {
       ...tripData,
       updatedAt: new Date().toISOString(),
     };
-    if (coveredBy && Object.keys(coveredBy).length > 0) {
-      nextTrip.coveredBy = coveredBy;
-    } else {
-      delete nextTrip.coveredBy;
-    }
     if (paymentRoutes && paymentRoutes.length > 0) {
       nextTrip.paymentRoutes = paymentRoutes;
     } else {
@@ -448,10 +428,7 @@ const TripWorkspace: React.FC<{ initialTripName: string }> = ({ initialTripName 
               summary={summary}
               defaultCurrency={tripData.defaultCurrency}
               expenseCount={tripData.expenses.length}
-              activeRulesCount={
-                Object.keys(tripData.coveredBy ?? {}).length +
-                (tripData.paymentRoutes?.length ?? 0)
-              }
+              activeRulesCount={tripData.paymentRoutes?.length ?? 0}
               onCustomize={() => setShowCustomizeModal(true)}
             />
 
