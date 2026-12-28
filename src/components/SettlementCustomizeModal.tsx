@@ -4,10 +4,7 @@ import type { PaymentRoute, TripData } from '../types';
 
 interface SettlementCustomizeModalProps {
   tripData: TripData;
-  onSave: (
-    coveredBy: Record<string, string> | undefined,
-    paymentRoutes: PaymentRoute[] | undefined
-  ) => void;
+  onSave: (paymentRoutes: PaymentRoute[] | undefined) => void;
   onCancel: () => void;
 }
 
@@ -22,113 +19,35 @@ export const SettlementCustomizeModal: React.FC<SettlementCustomizeModalProps> =
     [participants]
   );
 
-  const [coveredBy, setCoveredBy] = useState<Record<string, string>>(() => ({
-    ...(tripData.coveredBy ?? {}),
-  }));
   const [routes, setRoutes] = useState<PaymentRoute[]>(() =>
     (tripData.paymentRoutes ?? []).map((r) => ({ ...r }))
   );
 
-  const [newCoveredId, setNewCoveredId] = useState('');
-  const [newPayerId, setNewPayerId] = useState('');
   const [newFromId, setNewFromId] = useState('');
   const [newToId, setNewToId] = useState('');
   const [newAmountStr, setNewAmountStr] = useState('');
-
-  const [warning, setWarning] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-
-  const coveredSet = useMemo(() => new Set(Object.keys(coveredBy)), [coveredBy]);
-  const activePayerSet = useMemo(() => new Set(Object.values(coveredBy)), [coveredBy]);
-
-  // People eligible to be covered: not already covered AND not currently covering someone else (prevents chains/cycles)
-  const eligibleToBeCovered = useMemo(
-    () => participants.filter((p) => !coveredSet.has(p.id) && !activePayerSet.has(p.id)),
-    [participants, coveredSet, activePayerSet]
-  );
-
-  // People eligible to cover someone: not covered by anyone else AND not the selected covered person
-  const eligibleCoveringPayers = useMemo(
-    () =>
-      participants.filter((p) => !coveredSet.has(p.id) && p.id !== newCoveredId),
-    [participants, coveredSet, newCoveredId]
-  );
-
-  // People eligible for custom routes: non-covered participants only
-  const eligibleRoutePeople = useMemo(
-    () => participants.filter((p) => !coveredSet.has(p.id)),
-    [participants, coveredSet]
-  );
 
   const previewSummary = useMemo(
     () =>
       computeTripSummary({
         ...tripData,
-        coveredBy: Object.keys(coveredBy).length > 0 ? coveredBy : undefined,
         paymentRoutes: routes.length > 0 ? routes : undefined,
       }),
-    [tripData, coveredBy, routes]
+    [tripData, routes]
   );
-
-  function handleAddCoverage() {
-    setError(null);
-    setWarning(null);
-    const coveredId = newCoveredId || eligibleToBeCovered[0]?.id || '';
-    const payerOptions = participants.filter(
-      (p) => !coveredSet.has(p.id) && p.id !== coveredId
-    );
-    const payerId =
-      newPayerId && payerOptions.some((p) => p.id === newPayerId)
-        ? newPayerId
-        : payerOptions[0]?.id || '';
-
-    if (!coveredId || !payerId || coveredId === payerId) {
-      setError('Select two different people to assign coverage.');
-      return;
-    }
-
-    setCoveredBy((prev) => ({ ...prev, [coveredId]: payerId }));
-
-    // Drop any custom route referencing the newly covered participant
-    const conflicting = routes.filter(
-      (r) => r.fromId === coveredId || r.toId === coveredId
-    );
-    if (conflicting.length > 0) {
-      setRoutes((prev) =>
-        prev.filter((r) => r.fromId !== coveredId && r.toId !== coveredId)
-      );
-      const coveredName = nameById.get(coveredId) ?? 'That person';
-      const payerName = nameById.get(payerId) ?? 'their payer';
-      setWarning(
-        `Removed ${conflicting.length} custom route${conflicting.length === 1 ? '' : 's'} involving ${coveredName} because they now settle via ${payerName}.`
-      );
-    }
-
-    setNewCoveredId('');
-    setNewPayerId('');
-  }
-
-  function handleRemoveCoverage(coveredId: string) {
-    setCoveredBy((prev) => {
-      const next = { ...prev };
-      delete next[coveredId];
-      return next;
-    });
-    setError(null);
-  }
 
   function handleAddRoute() {
     setError(null);
-    setWarning(null);
-    const fromId = newFromId || eligibleRoutePeople[0]?.id || '';
-    const toOptions = eligibleRoutePeople.filter((p) => p.id !== fromId);
+    const fromId = newFromId || participants[0]?.id || '';
+    const toOptions = participants.filter((p) => p.id !== fromId);
     const toId =
       newToId && toOptions.some((p) => p.id === newToId)
         ? newToId
         : toOptions[0]?.id || '';
 
     if (!fromId || !toId || fromId === toId) {
-      setError('Select two different non-covered participants for a payment route.');
+      setError('Select two different participants for a payment route.');
       return;
     }
 
@@ -174,37 +93,21 @@ export const SettlementCustomizeModal: React.FC<SettlementCustomizeModalProps> =
   }
 
   function handleClearAll() {
-    setCoveredBy({});
     setRoutes([]);
-    setWarning(null);
     setError(null);
   }
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    onSave(
-      Object.keys(coveredBy).length > 0 ? coveredBy : undefined,
-      routes.length > 0 ? routes : undefined
-    );
+    onSave(routes.length > 0 ? routes : undefined);
   }
 
-  const selectedCoveredId = newCoveredId || eligibleToBeCovered[0]?.id || '';
-  const currentPayerOptions = eligibleCoveringPayers.filter(
-    (p) => p.id !== selectedCoveredId
-  );
-  const selectedPayerId =
-    newPayerId && currentPayerOptions.some((p) => p.id === newPayerId)
-      ? newPayerId
-      : currentPayerOptions[0]?.id || '';
-
-  const selectedFromId = newFromId || eligibleRoutePeople[0]?.id || '';
-  const currentToOptions = eligibleRoutePeople.filter((p) => p.id !== selectedFromId);
+  const selectedFromId = newFromId || participants[0]?.id || '';
+  const currentToOptions = participants.filter((p) => p.id !== selectedFromId);
   const selectedToId =
     newToId && currentToOptions.some((p) => p.id === newToId)
       ? newToId
       : currentToOptions[0]?.id || '';
-
-  const hasAnyRule = Object.keys(coveredBy).length > 0 || routes.length > 0;
 
   return (
     <div
@@ -216,7 +119,7 @@ export const SettlementCustomizeModal: React.FC<SettlementCustomizeModalProps> =
       <div className="modal-panel">
         <div className="card-header" style={{ marginBottom: 0 }}>
           <h2 id="customize-settlement-title" className="card-title">
-            Customize Settlement Rules
+            Custom Pay-to
           </h2>
           <button
             id="btn-close-customize-modal"
@@ -229,93 +132,12 @@ export const SettlementCustomizeModal: React.FC<SettlementCustomizeModalProps> =
         </div>
 
         <form onSubmit={handleSubmit} className="stack" style={{ gap: '18px' }}>
-          {/* Section 1: Pay on Behalf Of */}
           <div className="field" style={{ gap: '8px' }}>
             <span className="field-label" style={{ fontSize: '0.92rem', color: 'var(--text-primary)' }}>
-              1. Pay on Behalf Of (Merge Balances)
+              Pay to a Specific Person
             </span>
             <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-              Merge a person&apos;s balance into whoever covers them inside <strong>Who Owes Whom</strong>.
-              The Balances table stays individual.
-            </p>
-
-            {Object.keys(coveredBy).length > 0 && (
-              <div className="split-rows">
-                {Object.entries(coveredBy).map(([coveredId, payerId]) => (
-                  <div key={coveredId} className="split-row">
-                    <div style={{ fontSize: '0.9rem' }}>
-                      <strong>{nameById.get(payerId) ?? 'Unknown'}</strong>
-                      <span className="settlement-arrow">covers</span>
-                      <strong>{nameById.get(coveredId) ?? 'Unknown'}</strong>
-                    </div>
-                    <button
-                      type="button"
-                      className="btn btn-danger-ghost btn-sm"
-                      onClick={() => handleRemoveCoverage(coveredId)}
-                    >
-                      Remove
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {eligibleToBeCovered.length > 0 && currentPayerOptions.length > 0 ? (
-              <div className="rule-add-grid">
-                <select
-                  id="select-covered-payer"
-                  className="select input-sm"
-                  aria-label="Covering payer"
-                  value={selectedPayerId}
-                  onChange={(e) => setNewPayerId(e.target.value)}
-                >
-                  {currentPayerOptions.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-                <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)', textAlign: 'center' }}>
-                  covers
-                </span>
-                <select
-                  id="select-covered-person"
-                  className="select input-sm"
-                  aria-label="Covered person"
-                  value={selectedCoveredId}
-                  onChange={(e) => setNewCoveredId(e.target.value)}
-                >
-                  {eligibleToBeCovered.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  id="btn-add-coverage"
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={handleAddCoverage}
-                >
-                  Add
-                </button>
-              </div>
-            ) : (
-              <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                {participants.length < 2
-                  ? 'Add at least 2 participants to assign coverage.'
-                  : 'No more eligible participants to assign coverage.'}
-              </div>
-            )}
-          </div>
-
-          {/* Section 2: Custom Payment Routes */}
-          <div className="field" style={{ gap: '8px' }}>
-            <span className="field-label" style={{ fontSize: '0.92rem', color: 'var(--text-primary)' }}>
-              2. Pay to a Specific Person (Custom Routes)
-            </span>
-            <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-              Route a payment between any two non-covered people (even if the recipient isn&apos;t owed money).
+              Route a payment between any two people (even if the recipient isn&apos;t owed money).
               Leave amount blank to send the sender&apos;s entire remaining debt.
             </p>
 
@@ -386,7 +208,7 @@ export const SettlementCustomizeModal: React.FC<SettlementCustomizeModalProps> =
               </div>
             )}
 
-            {eligibleRoutePeople.length >= 2 ? (
+            {participants.length >= 2 ? (
               <div className="route-add-grid">
                 <select
                   id="select-route-from"
@@ -395,7 +217,7 @@ export const SettlementCustomizeModal: React.FC<SettlementCustomizeModalProps> =
                   value={selectedFromId}
                   onChange={(e) => setNewFromId(e.target.value)}
                 >
-                  {eligibleRoutePeople.map((p) => (
+                  {participants.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name}
                     </option>
@@ -439,7 +261,7 @@ export const SettlementCustomizeModal: React.FC<SettlementCustomizeModalProps> =
               </div>
             ) : (
               <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                Need at least 2 non-covered participants to add a custom payment route.
+                Add at least 2 participants to add a custom payment route.
               </div>
             )}
           </div>
@@ -478,12 +300,6 @@ export const SettlementCustomizeModal: React.FC<SettlementCustomizeModalProps> =
             )}
           </div>
 
-          {warning && (
-            <div className="banner banner-warning" role="status">
-              <span>{warning}</span>
-            </div>
-          )}
-
           {error && (
             <div className="banner banner-error" role="alert">
               <span>{error}</span>
@@ -494,11 +310,11 @@ export const SettlementCustomizeModal: React.FC<SettlementCustomizeModalProps> =
             style={{
               display: 'flex',
               gap: '8px',
-              justifyContent: hasAnyRule ? 'space-between' : 'flex-end',
+              justifyContent: routes.length > 0 ? 'space-between' : 'flex-end',
               flexWrap: 'wrap',
             }}
           >
-            {hasAnyRule && (
+            {routes.length > 0 && (
               <button
                 id="btn-clear-settlement-rules"
                 type="button"
