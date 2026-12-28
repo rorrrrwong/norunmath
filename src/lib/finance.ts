@@ -392,3 +392,35 @@ export function computeTripSummary(trip: TripData): TripSummary {
     ...(routes.length > 0 ? { routeAppliedCents } : {}),
   };
 }
+
+export interface SettlementGroup {
+  fromId: string;
+  fromName: string;
+  totalCents: number;
+  transfers: SettlementTransfer[];
+}
+
+export function groupSettlementsByPayer(
+  settlements: SettlementTransfer[]
+): SettlementGroup[] {
+  const order: string[] = [];
+  const map = new Map<string, SettlementGroup>();
+
+  for (const s of settlements) {
+    const existing = map.get(s.fromId);
+    if (existing) {
+      existing.totalCents += s.amountCents;
+      existing.transfers.push(s);
+    } else {
+      order.push(s.fromId);
+      map.set(s.fromId, {
+        fromId: s.fromId,
+        fromName: s.fromName,
+        totalCents: s.amountCents,
+        transfers: [s],
+      });
+    }
+  }
+
+  return order.map((id) => map.get(id)!);
+}
