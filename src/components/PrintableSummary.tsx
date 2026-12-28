@@ -5,6 +5,7 @@ import {
   formatSignedMoney,
   toCents,
 } from '../lib/finance';
+import { SettlementList } from './SettlementList';
 import type { TripData, TripSummary } from '../types';
 
 interface PrintableSummaryProps {
@@ -80,23 +81,10 @@ export const PrintableSummary: React.FC<PrintableSummaryProps> = ({
             Everyone is settled up — no transfers needed.
           </p>
         ) : (
-          <div className="settlement-list">
-            {summary.settlements.map((s) => (
-              <div key={`${s.fromId}-${s.toId}`} className="settlement-row">
-                <div>
-                  <strong>{s.fromName}</strong> pays <strong>{s.toName}</strong>
-                  {s.isCustom && (
-                    <span className="badge" style={{ marginLeft: '6px' }}>
-                      Custom
-                    </span>
-                  )}
-                </div>
-                <div className="mono" style={{ fontWeight: 700 }}>
-                  {formatMoney(s.amountCents, tripData.defaultCurrency)}
-                </div>
-              </div>
-            ))}
-          </div>
+          <SettlementList
+            settlements={summary.settlements}
+            defaultCurrency={tripData.defaultCurrency}
+          />
         )}
       </section>
 
