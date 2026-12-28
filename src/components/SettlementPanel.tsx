@@ -56,7 +56,7 @@ export const SettlementPanel: React.FC<SettlementPanelProps> = ({
             className="btn btn-secondary btn-sm"
             onClick={onCustomize}
           >
-            {activeRulesCount > 0 ? `Customize (${activeRulesCount})` : 'Customize'}
+            {activeRulesCount > 0 ? `Custom Pay-to (${activeRulesCount})` : 'Custom Pay-to'}
           </button>
           <button
             id="btn-copy-settlement"
