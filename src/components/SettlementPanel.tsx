@@ -1,5 +1,10 @@
 import React, { useState } from 'react';
-import { formatMoney, formatSignedMoney } from '../lib/finance';
+import {
+  formatMoney,
+  formatSignedMoney,
+  groupSettlementsByPayer,
+} from '../lib/finance';
+import { SettlementList } from './SettlementList';
 import type { TripSummary } from '../types';
 
 interface SettlementPanelProps {
@@ -20,18 +25,35 @@ export const SettlementPanel: React.FC<SettlementPanelProps> = ({
   const [copied, setCopied] = useState(false);
 
   async function handleCopySummary() {
+    const groups = groupSettlementsByPayer(summary.settlements);
+    const planLines =
+      groups.length === 0
+        ? ['All settled up!']
+        : groups.flatMap((group) => {
+            if (group.transfers.length === 1) {
+              const s = group.transfers[0];
+              return [
+                `- ${s.fromName} pays ${s.toName} ${formatMoney(s.amountCents, defaultCurrency)}${
+                  s.isCustom ? ' (custom)' : ''
+                }`,
+              ];
+            }
+            return [
+              `- ${group.fromName} pays (Total ${formatMoney(group.totalCents, defaultCurrency)}):`,
+              ...group.transfers.map(
+                (s) =>
+                  `  • ${s.toName} ${formatMoney(s.amountCents, defaultCurrency)}${
+                    s.isCustom ? ' (custom)' : ''
+                  }`
+              ),
+            ];
+          });
+
     const lines = [
       `Total Trip Spend: ${formatMoney(summary.totalTripSpendCents, defaultCurrency)}`,
       '',
       'Settlement Plan:',
-      ...(summary.settlements.length === 0
-        ? ['All settled up!']
-        : summary.settlements.map(
-            (s) =>
-              `- ${s.fromName} pays ${s.toName} ${formatMoney(s.amountCents, defaultCurrency)}${
-                s.isCustom ? ' (custom)' : ''
-              }`
-          )),
+      ...planLines,
     ];
     const text = lines.join('\n');
     try {
@@ -143,25 +165,10 @@ export const SettlementPanel: React.FC<SettlementPanelProps> = ({
             Everyone is settled up — no transfers needed.
           </div>
         ) : (
-          <div className="settlement-list">
-            {summary.settlements.map((s) => (
-              <div key={`${s.fromId}-${s.toId}`} className="settlement-row">
-                <div>
-                  <strong>{s.fromName}</strong>
-                  <span className="settlement-arrow">pays</span>
-                  <strong>{s.toName}</strong>
-                  {s.isCustom && (
-                    <span className="badge" style={{ marginLeft: '6px' }}>
-                      Custom
-                    </span>
-                  )}
-                </div>
-                <div className="mono" style={{ fontWeight: 700 }}>
-                  {formatMoney(s.amountCents, defaultCurrency)}
-                </div>
-              </div>
-            ))}
-          </div>
+          <SettlementList
+            settlements={summary.settlements}
+            defaultCurrency={defaultCurrency}
+          />
         )}
       </div>
     </section>
