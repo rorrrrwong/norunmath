@@ -48,7 +48,6 @@ export interface TripData {
   defaultCurrency: string;
   participants: Participant[];
   expenses: Expense[];
-  coveredBy?: Record<string, string>; // coveredParticipantId -> coveringPayerId
   paymentRoutes?: PaymentRoute[];
   updatedAt: string;
 }
