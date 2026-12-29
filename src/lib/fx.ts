@@ -15,6 +15,7 @@ export const COMMON_CURRENCIES = [
   { code: 'CHF', name: 'Swiss Franc' },
   { code: 'MYR', name: 'Malaysian Ringgit' },
   { code: 'VND', name: 'Vietnamese Dong' },
+  { code: 'MOP', name: 'Macanese Pataca' },
 ];
 
 // In-memory session cache: baseCurrency -> { rates, fetchedAt }
