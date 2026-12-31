@@ -1,25 +1,36 @@
 import React, { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { CATEGORY_META, getSpotPrimaryDate, getSpotPrimaryTime, isSpotPast } from '../../lib/travel';
-import type { TravelSpot } from '../../types';
+import {
+  CATEGORY_META,
+  isDisplayEntryPast,
+  type TravelDisplayEntry,
+} from '../../lib/travel';
 
 export type MapScope = 'date' | 'all';
 
 interface TravelMapProps {
-  spots: TravelSpot[];
-  orderedDateSpots: TravelSpot[]; // Hotels first, then chronological stops for the selected date
+  entries: TravelDisplayEntry[];
+  orderedDateEntries: TravelDisplayEntry[];
   mapScope: MapScope;
   onChangeMapScope: (scope: MapScope) => void;
-  selectedSpotId: string | null;
-  onSelectSpot: (spotId: string) => void;
+  selectedEntryKey: string | null;
+  onSelectEntry: (entryKey: string) => void;
   nowMs: number;
 }
 
-function createPinIcon(label: string, color: string, isHotel: boolean, isPast: boolean, isSelected: boolean): L.DivIcon {
+function createPinIcon(
+  label: string,
+  color: string,
+  isHotel: boolean,
+  isPast: boolean,
+  isSelected: boolean
+): L.DivIcon {
   const size = isSelected ? 34 : isHotel ? 30 : 28;
   const opacity = isPast ? 0.5 : 1;
-  const ring = isSelected ? 'box-shadow:0 0 0 3px rgba(37,99,235,0.45),0 2px 6px rgba(0,0,0,0.3);' : 'box-shadow:0 2px 6px rgba(0,0,0,0.28);';
+  const ring = isSelected
+    ? 'box-shadow:0 0 0 3px rgba(37,99,235,0.45),0 2px 6px rgba(0,0,0,0.3);'
+    : 'box-shadow:0 2px 6px rgba(0,0,0,0.28);';
   const radius = isHotel ? '6px' : '50%';
   const html = `<div style="width:${size}px;height:${size}px;border-radius:${radius};background:${color};color:#fff;font-weight:700;font-size:${isHotel ? '13px' : '12px'};display:flex;align-items:center;justify-content:center;border:2px solid #fff;opacity:${opacity};${ring}">${label}</div>`;
   return L.divIcon({
@@ -40,21 +51,21 @@ function escapeHtml(str: string): string {
 }
 
 export const TravelMap: React.FC<TravelMapProps> = ({
-  spots,
-  orderedDateSpots,
+  entries,
+  orderedDateEntries,
   mapScope,
   onChangeMapScope,
-  selectedSpotId,
-  onSelectSpot,
+  selectedEntryKey,
+  onSelectEntry,
   nowMs,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layerGroupRef = useRef<L.LayerGroup | null>(null);
-  const markersByIdRef = useRef<Map<string, L.Marker>>(new Map());
+  const markersByKeyRef = useRef<Map<string, L.Marker>>(new Map());
 
-  const pinnedSpots = spots.filter(
-    (s) => typeof s.lat === 'number' && typeof s.lng === 'number'
+  const pinnedEntries = entries.filter(
+    (e) => typeof e.displayLat === 'number' && typeof e.displayLng === 'number'
   );
 
   // Initialize Leaflet map once
@@ -62,7 +73,7 @@ export const TravelMap: React.FC<TravelMapProps> = ({
     if (!containerRef.current || mapRef.current) return;
 
     const map = L.map(containerRef.current, {
-      center: [22.3193, 114.1694], // HK default fallback before fitBounds
+      center: [22.3193, 114.1694],
       zoom: 12,
       scrollWheelZoom: true,
     });
@@ -83,96 +94,140 @@ export const TravelMap: React.FC<TravelMapProps> = ({
     };
   }, []);
 
-  // Re-render markers & selected-date dashed route polyline
+  // Re-render markers, dashed day-route polyline, and solid Travel Depart->Arrive segments
   useEffect(() => {
     const map = mapRef.current;
     const group = layerGroupRef.current;
     if (!map || !group) return;
 
     group.clearLayers();
-    markersByIdRef.current.clear();
+    markersByKeyRef.current.clear();
 
-    const routeCoords: [number, number][] = [];
+    const activeList = mapScope === 'date' ? orderedDateEntries : entries;
     let stopNum = 0;
 
-    if (mapScope === 'date') {
-      orderedDateSpots.forEach((spot) => {
-        if (typeof spot.lat !== 'number' || typeof spot.lng !== 'number') return;
-        const isHotel = spot.category === 'hotel';
-        const label = isHotel ? 'H' : String(++stopNum);
-        const meta = CATEGORY_META[spot.category];
-        const past = isSpotPast(spot, nowMs);
-        const selected = selectedSpotId === spot.id;
+    const pinnedSequence: TravelDisplayEntry[] = [];
 
-        routeCoords.push([spot.lat, spot.lng]);
-
-        const marker = L.marker([spot.lat, spot.lng], {
-          icon: createPinIcon(label, meta.color, isHotel, past, selected),
-        });
-        const t = getSpotPrimaryTime(spot);
-        marker.bindPopup(
-          `<div style="min-width:140px"><strong>${escapeHtml(spot.title)}</strong><div style="font-size:12px;color:#525b68;margin-top:2px">${escapeHtml(spot.location)}${t ? ` · ${escapeHtml(t)}` : ''}</div></div>`
-        );
-        marker.on('click', () => onSelectSpot(spot.id));
-        marker.addTo(group);
-        markersByIdRef.current.set(spot.id, marker);
-      });
-
-      if (routeCoords.length >= 2) {
-        L.polyline(routeCoords, {
-          color: '#2563eb',
-          weight: 2.5,
-          opacity: 0.72,
-          dashArray: '6, 8',
-        }).addTo(group);
+    activeList.forEach((entry) => {
+      if (typeof entry.displayLat !== 'number' || typeof entry.displayLng !== 'number') {
+        return;
       }
-    } else {
-      spots.forEach((spot) => {
-        if (typeof spot.lat !== 'number' || typeof spot.lng !== 'number') return;
-        const isHotel = spot.category === 'hotel';
-        const label = isHotel ? 'H' : String(++stopNum);
-        const meta = CATEGORY_META[spot.category];
-        const past = isSpotPast(spot, nowMs);
-        const selected = selectedSpotId === spot.id;
+      const isHotel = entry.sourceSpot.category === 'hotel';
+      const label = isHotel ? 'H' : String(++stopNum);
+      const meta = CATEGORY_META[entry.sourceSpot.category];
+      const past = isDisplayEntryPast(entry, nowMs);
+      const selected = selectedEntryKey === entry.entryKey;
 
-        const marker = L.marker([spot.lat, spot.lng], {
-          icon: createPinIcon(label, meta.color, isHotel, past, selected),
-        });
-        const d = getSpotPrimaryDate(spot);
-        const t = getSpotPrimaryTime(spot);
-        marker.bindPopup(
-          `<div style="min-width:140px"><strong>${escapeHtml(spot.title)}</strong><div style="font-size:12px;color:#525b68;margin-top:2px">${escapeHtml(spot.location)}${d ? ` · ${escapeHtml(d)}` : ''}${t ? ` ${escapeHtml(t)}` : ''}</div></div>`
-        );
-        marker.on('click', () => onSelectSpot(spot.id));
-        marker.addTo(group);
-        markersByIdRef.current.set(spot.id, marker);
+      pinnedSequence.push(entry);
+
+      const marker = L.marker([entry.displayLat, entry.displayLng], {
+        icon: createPinIcon(label, meta.color, isHotel, past, selected),
       });
+
+      const legLabel =
+        entry.leg === 'start' ? ' [Depart]' : entry.leg === 'end' ? ' [Arrive]' : '';
+      const timeMeta =
+        mapScope === 'date'
+          ? entry.displayTime
+            ? ` · ${escapeHtml(entry.displayTime)}`
+            : ''
+          : `${entry.displayDate ? ` · ${escapeHtml(entry.displayDate)}` : ''}${
+              entry.displayTime ? ` ${escapeHtml(entry.displayTime)}` : ''
+            }`;
+
+      marker.bindPopup(
+        `<div style="min-width:140px"><strong>${escapeHtml(
+          entry.sourceSpot.title
+        )}${legLabel}</strong><div style="font-size:12px;color:#525b68;margin-top:2px">${escapeHtml(
+          entry.displayLocation
+        )}${timeMeta}</div></div>`
+      );
+      marker.on('click', () => onSelectEntry(entry.entryKey));
+      marker.addTo(group);
+      markersByKeyRef.current.set(entry.entryKey, marker);
+    });
+
+    if (mapScope === 'date' && pinnedSequence.length >= 2) {
+      // Draw dashed connecting line between consecutive stops;
+      // draw a distinct solid line directly between a Travel plan's Depart and Arrive pins.
+      for (let i = 0; i < pinnedSequence.length - 1; i++) {
+        const a = pinnedSequence[i];
+        const b = pinnedSequence[i + 1];
+        const isSameTravelLeg =
+          a.sourceSpot.category === 'travel' &&
+          a.sourceSpot.id === b.sourceSpot.id &&
+          a.leg === 'start' &&
+          b.leg === 'end';
+
+        L.polyline(
+          [
+            [a.displayLat!, a.displayLng!],
+            [b.displayLat!, b.displayLng!],
+          ],
+          isSameTravelLeg
+            ? {
+                color: '#1d4ed8',
+                weight: 3.5,
+                opacity: 0.9,
+              }
+            : {
+                color: '#2563eb',
+                weight: 2.2,
+                opacity: 0.65,
+                dashArray: '6, 8',
+              }
+        ).addTo(group);
+      }
     }
 
-    const latLngs = Array.from(markersByIdRef.current.values()).map((m) => m.getLatLng());
+    // Also draw solid line between any Depart->Arrive pair even in 'all' view if both pinned
+    if (mapScope === 'all') {
+      const startById = new Map<string, TravelDisplayEntry>();
+      for (const e of pinnedSequence) {
+        if (e.hasBothLegs && e.leg === 'start') {
+          startById.set(e.sourceSpot.id, e);
+        }
+      }
+      for (const e of pinnedSequence) {
+        if (e.hasBothLegs && e.leg === 'end') {
+          const st = startById.get(e.sourceSpot.id);
+          if (st) {
+            L.polyline(
+              [
+                [st.displayLat!, st.displayLng!],
+                [e.displayLat!, e.displayLng!],
+              ],
+              { color: '#1d4ed8', weight: 3.5, opacity: 0.85 }
+            ).addTo(group);
+          }
+        }
+      }
+    }
+
+    const latLngs = Array.from(markersByKeyRef.current.values()).map((m) => m.getLatLng());
     if (latLngs.length === 1) {
       map.setView(latLngs[0], 14, { animate: true });
     } else if (latLngs.length > 1) {
       map.fitBounds(L.latLngBounds(latLngs), { padding: [36, 36], maxZoom: 15 });
     }
-  }, [spots, orderedDateSpots, mapScope, selectedSpotId, nowMs, onSelectSpot]);
+  }, [entries, orderedDateEntries, mapScope, selectedEntryKey, nowMs, onSelectEntry]);
 
-  // Open popup when selectedSpotId changes
+  // Open popup when selectedEntryKey changes
   useEffect(() => {
-    if (!selectedSpotId) return;
-    const marker = markersByIdRef.current.get(selectedSpotId);
+    if (!selectedEntryKey) return;
+    const marker = markersByKeyRef.current.get(selectedEntryKey);
     const map = mapRef.current;
     if (marker && map) {
       map.panTo(marker.getLatLng(), { animate: true });
       marker.openPopup();
     }
-  }, [selectedSpotId]);
+  }, [selectedEntryKey]);
 
   return (
     <div className="card travel-map-card">
       <div className="card-header" style={{ marginBottom: '10px' }}>
         <h3 className="card-title" style={{ fontSize: '0.95rem' }}>
-          Map ({pinnedSpots.length} pinned)
+          Map ({pinnedEntries.length} pinned)
         </h3>
         <div className="segmented">
           <button
@@ -194,18 +249,19 @@ export const TravelMap: React.FC<TravelMapProps> = ({
 
       <div className="travel-map-wrapper">
         <div ref={containerRef} className="travel-map-container" />
-        {pinnedSpots.length === 0 && (
+        {pinnedEntries.length === 0 && (
           <div className="travel-map-empty">
-            Add coordinates via place search or paste a Google Maps URL on a spot to see pins here.
+            Add coordinates via place search or paste a Google Maps URL on a plan to see pins here.
           </div>
         )}
       </div>
 
-      {mapScope === 'date' && orderedDateSpots.filter((s) => typeof s.lat === 'number').length >= 2 && (
-        <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '8px' }}>
-          Dashed line connects the day&apos;s route starting from your hotel/hostel.
-        </div>
-      )}
+      {mapScope === 'date' &&
+        orderedDateEntries.filter((s) => typeof s.displayLat === 'number').length >= 2 && (
+          <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '8px' }}>
+            Solid line marks a Travel leg (Depart → Arrive); dashed line connects other stops.
+          </div>
+        )}
     </div>
   );
 };
