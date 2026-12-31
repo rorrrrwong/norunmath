@@ -1,18 +1,22 @@
-import React, { useMemo, useState } from 'react';
-import { formatMoney, convertToDefaultCents } from '../../lib/finance';
+import React, { useMemo, useRef, useState } from 'react';
+import { convertToDefaultCents, formatMoney } from '../../lib/finance';
 import {
   buildGoogleMapsSearchUrl,
   CATEGORY_META,
-  COMMON_TIME_ZONES,
   createSpotId,
+  expandShortGoogleMapsUrl,
   getLocalNowParts,
+  isShortGoogleMapsUrl,
   lookupTimeZone,
+  MAPS_EXPANDER_URL,
   parseGoogleMapsUrl,
+  reverseGeocodePlace,
   searchPlace,
   TRAVEL_CATEGORIES,
   type PlaceSearchResult,
 } from '../../lib/travel';
 import type { Expense, TravelCategory, TravelSpot } from '../../types';
+import { DateRangePicker } from '../DateRangePicker';
 
 interface TravelSpotModalProps {
   initialSpot: TravelSpot | null;
@@ -64,33 +68,31 @@ export const TravelSpotModal: React.FC<TravelSpotModalProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<PlaceSearchResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
+  const [isExpandingUrl, setIsExpandingUrl] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [gmapsUrl, setGmapsUrl] = useState('');
   const [tzLoading, setTzLoading] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  const tzOptions = useMemo(() => {
-    const set = new Set(COMMON_TIME_ZONES);
-    if (timeZone && !set.has(timeZone)) {
-      return [timeZone, ...COMMON_TIME_ZONES];
-    }
-    return COMMON_TIME_ZONES;
-  }, [timeZone]);
+  // Track if user edited address manually since last search/URL fill
+  const freshCoordsRef = useRef(false);
 
   const localNowPreview = useMemo(() => {
     if (!timeZone) return null;
     return getLocalNowParts(timeZone).display;
   }, [timeZone]);
 
-  async function detectTimeZone(lat: number, lng: number) {
+  async function detectTimeZone(lat: number, lng: number): Promise<string | null> {
     setTzLoading(true);
     try {
       const detected = await lookupTimeZone(lat, lng);
       if (detected) {
         setTimeZone(detected);
       }
+      return detected;
     } catch {
-      // Non-fatal; user can pick manually
+      return null;
     } finally {
       setTzLoading(false);
     }
@@ -125,28 +127,80 @@ export const TravelSpotModal: React.FC<TravelSpotModalProps> = ({
     }
     setLatStr(place.lat.toFixed(6));
     setLngStr(place.lng.toFixed(6));
+    freshCoordsRef.current = true;
     setSearchResults([]);
     setSearchError(null);
     void detectTimeZone(place.lat, place.lng);
   }
 
-  function handleParseGoogleMapsUrl() {
-    const parsed = parseGoogleMapsUrl(gmapsUrl);
+  async function handleParseGoogleMapsUrl() {
+    const raw = gmapsUrl.trim();
+    if (!raw) return;
+    setSearchError(null);
+
+    let urlToParse = raw;
+    if (isShortGoogleMapsUrl(raw)) {
+      if (!MAPS_EXPANDER_URL) {
+        setSearchError(
+          'Short Google Maps links cannot be expanded directly in the browser yet (Cloudflare Worker not configured). Copy the place name or address and search above.'
+        );
+        return;
+      }
+      setIsExpandingUrl(true);
+      try {
+        urlToParse = await expandShortGoogleMapsUrl(raw);
+      } catch (err) {
+        setSearchError(
+          err instanceof Error
+            ? `${err.message} Copy the place name or address and search above.`
+            : 'Failed to expand short link. Copy the place name or address and search above.'
+        );
+        return;
+      } finally {
+        setIsExpandingUrl(false);
+      }
+    }
+
+    const parsed = parseGoogleMapsUrl(urlToParse);
     if (!parsed) {
       setSearchError('Could not extract coordinates or place name from that URL.');
       return;
     }
-    setSearchError(null);
+
     if (parsed.name && !location.trim()) {
       setLocation(parsed.name);
     }
     if (parsed.name && !title.trim()) {
       setTitle(parsed.name);
     }
+
     if (typeof parsed.lat === 'number' && typeof parsed.lng === 'number') {
-      setLatStr(parsed.lat.toFixed(6));
-      setLngStr(parsed.lng.toFixed(6));
-      void detectTimeZone(parsed.lat, parsed.lng);
+      const lat = parsed.lat;
+      const lng = parsed.lng;
+      setLatStr(lat.toFixed(6));
+      setLngStr(lng.toFixed(6));
+      freshCoordsRef.current = true;
+
+      // Run timezone detection + free Nominatim reverse geocoding in parallel
+      setTzLoading(true);
+      const [, rev] = await Promise.all([
+        detectTimeZone(lat, lng),
+        reverseGeocodePlace(lat, lng),
+      ]);
+      if (rev) {
+        if (!address.trim() && rev.address) {
+          setAddress(rev.address);
+        }
+        if (!phone.trim() && rev.phone) {
+          setPhone(rev.phone);
+        }
+        if (!location.trim() && !parsed.name && rev.shortName) {
+          setLocation(rev.shortName);
+        }
+        if (!title.trim() && !parsed.name && rev.shortName) {
+          setTitle(rev.shortName);
+        }
+      }
     }
     setGmapsUrl('');
   }
@@ -157,12 +211,14 @@ export const TravelSpotModal: React.FC<TravelSpotModalProps> = ({
     );
   }
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (isSaving) return;
     setFormError(null);
 
     const trimmedTitle = title.trim();
     const trimmedLocation = location.trim();
+    const trimmedAddress = address.trim();
     if (!trimmedTitle) {
       setFormError('Please enter an event or spot title.');
       return;
@@ -174,7 +230,7 @@ export const TravelSpotModal: React.FC<TravelSpotModalProps> = ({
 
     if (category === 'hotel') {
       if (!checkInDate) {
-        setFormError('Please select a check-in date.');
+        setFormError('Please select a check-in / check-out date range.');
         return;
       }
       if (checkOutDate && checkOutDate < checkInDate) {
@@ -186,15 +242,51 @@ export const TravelSpotModal: React.FC<TravelSpotModalProps> = ({
       return;
     }
 
-    const latVal = latStr.trim() !== '' ? Number(latStr) : undefined;
-    const lngVal = lngStr.trim() !== '' ? Number(lngStr) : undefined;
-    if (latVal !== undefined && (Number.isNaN(latVal) || latVal < -90 || latVal > 90)) {
-      setFormError('Latitude must be between -90 and 90.');
-      return;
+    let latVal = latStr.trim() !== '' ? Number(latStr) : undefined;
+    let lngVal = lngStr.trim() !== '' ? Number(lngStr) : undefined;
+    if (!trimmedAddress) {
+      if (latVal !== undefined && (Number.isNaN(latVal) || latVal < -90 || latVal > 90)) {
+        setFormError('Latitude must be between -90 and 90.');
+        return;
+      }
+      if (lngVal !== undefined && (Number.isNaN(lngVal) || lngVal < -180 || lngVal > 180)) {
+        setFormError('Longitude must be between -180 and 180.');
+        return;
+      }
     }
-    if (lngVal !== undefined && (Number.isNaN(lngVal) || lngVal < -180 || lngVal > 180)) {
-      setFormError('Longitude must be between -180 and 180.');
-      return;
+
+    let resolvedTz = timeZone || undefined;
+    const addressChanged =
+      trimmedAddress !== (initialSpot?.address ?? '').trim() && !freshCoordsRef.current;
+
+    // Auto-geocode & detect timezone on save if address changed manually or coords/tz missing
+    const needsGeocode =
+      (addressChanged && trimmedAddress.length > 0) ||
+      ((latVal === undefined || lngVal === undefined) && Boolean(trimmedAddress || trimmedLocation));
+    const needsTz =
+      !resolvedTz || addressChanged;
+
+    if (needsGeocode || (needsTz && latVal !== undefined && lngVal !== undefined)) {
+      setIsSaving(true);
+      try {
+        if (needsGeocode) {
+          const matches = await searchPlace(trimmedAddress || trimmedLocation);
+          if (matches.length > 0) {
+            latVal = matches[0].lat;
+            lngVal = matches[0].lng;
+          }
+        }
+        if (latVal !== undefined && lngVal !== undefined && needsTz) {
+          const detected = await lookupTimeZone(latVal, lngVal);
+          if (detected) {
+            resolvedTz = detected;
+          }
+        }
+      } catch {
+        // Non-fatal fallback: save cleanly without blocking user
+      } finally {
+        setIsSaving(false);
+      }
     }
 
     const nowIso = new Date().toISOString();
@@ -210,11 +302,11 @@ export const TravelSpotModal: React.FC<TravelSpotModalProps> = ({
       checkOutDate: category === 'hotel' ? checkOutDate || checkInDate : undefined,
       checkOutTime: category === 'hotel' ? checkOutTime || undefined : undefined,
       location: trimmedLocation,
-      address: address.trim() || undefined,
+      address: trimmedAddress || undefined,
       phone: phone.trim() || undefined,
       lat: latVal,
       lng: lngVal,
-      timeZone: timeZone || undefined,
+      timeZone: resolvedTz,
       notes: notes.trim() || undefined,
       linkedExpenseIds: linkedExpenseIds.length > 0 ? linkedExpenseIds : undefined,
       createdAt: initialSpot?.createdAt ?? nowIso,
@@ -239,6 +331,8 @@ export const TravelSpotModal: React.FC<TravelSpotModalProps> = ({
     [expenses]
   );
 
+  const hasAddress = address.trim().length > 0;
+
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="spot-modal-title">
       <div className="modal-panel">
@@ -251,7 +345,7 @@ export const TravelSpotModal: React.FC<TravelSpotModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="stack" style={{ gap: '14px' }}>
+        <form onSubmit={(e) => void handleSubmit(e)} className="stack" style={{ gap: '14px' }}>
           <div className="field">
             <label className="field-label" htmlFor="spot-title">
               Event / Place Title
@@ -295,62 +389,49 @@ export const TravelSpotModal: React.FC<TravelSpotModalProps> = ({
           </div>
 
           {category === 'hotel' ? (
-            <div className="form-grid-2">
+            <div className="stack" style={{ gap: '10px' }}>
               <div className="field">
-                <label className="field-label" htmlFor="spot-checkin-date">
-                  Check-in Date
-                </label>
-                <input
-                  id="spot-checkin-date"
-                  type="date"
-                  className="input mono"
-                  value={checkInDate}
-                  onChange={(e) => {
-                    setCheckInDate(e.target.value);
-                    if (!checkOutDate || checkOutDate < e.target.value) {
-                      setCheckOutDate(e.target.value);
-                    }
+                <span className="field-label">Check-in → Check-out Dates</span>
+                <DateRangePicker
+                  triggerId="spot-hotel-dates"
+                  triggerClassName="input mono drp-input-trigger"
+                  startDate={checkInDate}
+                  endDate={checkOutDate}
+                  placeholder="Select check-in & check-out dates"
+                  startLabel="check-in"
+                  endLabel="check-out"
+                  onChange={(s, en) => {
+                    if (s) setCheckInDate(s);
+                    if (en) setCheckOutDate(en);
+                    else if (s) setCheckOutDate(s);
                   }}
-                  required
                 />
               </div>
-              <div className="field">
-                <label className="field-label" htmlFor="spot-checkin-time">
-                  Check-in Time
-                </label>
-                <input
-                  id="spot-checkin-time"
-                  type="time"
-                  className="input mono"
-                  value={checkInTime}
-                  onChange={(e) => setCheckInTime(e.target.value)}
-                />
-              </div>
-              <div className="field">
-                <label className="field-label" htmlFor="spot-checkout-date">
-                  Check-out Date
-                </label>
-                <input
-                  id="spot-checkout-date"
-                  type="date"
-                  className="input mono"
-                  min={checkInDate || undefined}
-                  value={checkOutDate}
-                  onChange={(e) => setCheckOutDate(e.target.value)}
-                  required
-                />
-              </div>
-              <div className="field">
-                <label className="field-label" htmlFor="spot-checkout-time">
-                  Check-out Time
-                </label>
-                <input
-                  id="spot-checkout-time"
-                  type="time"
-                  className="input mono"
-                  value={checkOutTime}
-                  onChange={(e) => setCheckOutTime(e.target.value)}
-                />
+              <div className="form-grid-2">
+                <div className="field">
+                  <label className="field-label" htmlFor="spot-checkin-time">
+                    Check-in Time
+                  </label>
+                  <input
+                    id="spot-checkin-time"
+                    type="time"
+                    className="input mono"
+                    value={checkInTime}
+                    onChange={(e) => setCheckInTime(e.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <label className="field-label" htmlFor="spot-checkout-time">
+                    Check-out Time
+                  </label>
+                  <input
+                    id="spot-checkout-time"
+                    type="time"
+                    className="input mono"
+                    value={checkOutTime}
+                    onChange={(e) => setCheckOutTime(e.target.value)}
+                  />
+                </div>
               </div>
             </div>
           ) : (
@@ -460,9 +541,10 @@ export const TravelSpotModal: React.FC<TravelSpotModalProps> = ({
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
-                  onClick={handleParseGoogleMapsUrl}
+                  disabled={isExpandingUrl}
+                  onClick={() => void handleParseGoogleMapsUrl()}
                 >
-                  Extract
+                  {isExpandingUrl ? 'Expanding...' : 'Extract'}
                 </button>
               </div>
             </div>
@@ -514,7 +596,10 @@ export const TravelSpotModal: React.FC<TravelSpotModalProps> = ({
                 autoComplete="off"
                 placeholder="Full street address"
                 value={address}
-                onChange={(e) => setAddress(e.target.value)}
+                onChange={(e) => {
+                  setAddress(e.target.value);
+                  freshCoordsRef.current = false;
+                }}
               />
             </div>
             <div className="field">
@@ -533,58 +618,49 @@ export const TravelSpotModal: React.FC<TravelSpotModalProps> = ({
             </div>
           </div>
 
-          <div className="form-grid-3">
-            <div className="field">
-              <label className="field-label" htmlFor="spot-lat">
-                Latitude
-              </label>
-              <input
-                id="spot-lat"
-                className="input input-sm mono"
-                type="number"
-                step="any"
-                placeholder="35.6938"
-                value={latStr}
-                onChange={(e) => setLatStr(e.target.value)}
-              />
+          {/* Only show Latitude & Longitude when address is NOT available */}
+          {!hasAddress && (
+            <div className="form-grid-2">
+              <div className="field">
+                <label className="field-label" htmlFor="spot-lat">
+                  Latitude
+                </label>
+                <input
+                  id="spot-lat"
+                  className="input input-sm mono"
+                  type="number"
+                  step="any"
+                  placeholder="35.6938"
+                  value={latStr}
+                  onChange={(e) => setLatStr(e.target.value)}
+                />
+              </div>
+              <div className="field">
+                <label className="field-label" htmlFor="spot-lng">
+                  Longitude
+                </label>
+                <input
+                  id="spot-lng"
+                  className="input input-sm mono"
+                  type="number"
+                  step="any"
+                  placeholder="139.7034"
+                  value={lngStr}
+                  onChange={(e) => setLngStr(e.target.value)}
+                />
+              </div>
             </div>
-            <div className="field">
-              <label className="field-label" htmlFor="spot-lng">
-                Longitude
-              </label>
-              <input
-                id="spot-lng"
-                className="input input-sm mono"
-                type="number"
-                step="any"
-                placeholder="139.7034"
-                value={lngStr}
-                onChange={(e) => setLngStr(e.target.value)}
-              />
-            </div>
-            <div className="field">
-              <label className="field-label" htmlFor="spot-tz">
-                Time Zone {tzLoading ? '(detecting...)' : ''}
-              </label>
-              <select
-                id="spot-tz"
-                className="select input-sm"
-                value={timeZone}
-                onChange={(e) => setTimeZone(e.target.value)}
-              >
-                <option value="">Browser local</option>
-                {tzOptions.map((tz) => (
-                  <option key={tz} value={tz}>
-                    {tz}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
+          )}
 
-          {localNowPreview && (
+          {(tzLoading || localNowPreview) && (
             <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '-6px' }}>
-              Current local time there: <span className="mono">{localNowPreview}</span>
+              {tzLoading ? (
+                'Detecting local time zone...'
+              ) : (
+                <>
+                  Detected local time: <span className="mono">{localNowPreview}</span> ({timeZone})
+                </>
+              )}
             </div>
           )}
 
@@ -645,8 +721,8 @@ export const TravelSpotModal: React.FC<TravelSpotModalProps> = ({
             <button type="button" className="btn btn-ghost" onClick={onCancel}>
               Cancel
             </button>
-            <button type="submit" className="btn btn-primary">
-              {isEditing ? 'Save Changes' : 'Add Spot'}
+            <button type="submit" className="btn btn-primary" disabled={isSaving}>
+              {isSaving ? 'Detecting time zone...' : isEditing ? 'Save Changes' : 'Add Spot'}
             </button>
           </div>
         </form>
