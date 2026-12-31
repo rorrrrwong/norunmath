@@ -25,19 +25,25 @@ function todayKey(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-async function trackUsage(kind: 'read' | 'write' | 'create'): Promise<void> {
+async function trackUsage(kind: 'read' | 'write' | 'create' | 'cfExpand'): Promise<void> {
   const now = new Date().toISOString();
   const payload =
     kind === 'read'
       ? { reads: increment(1), updatedAt: now }
       : kind === 'create'
       ? { writes: increment(1), tripsCreated: increment(1), updatedAt: now }
+      : kind === 'cfExpand'
+      ? { cfExpands: increment(1), updatedAt: now }
       : { writes: increment(1), updatedAt: now };
 
   await Promise.allSettled([
     setDoc(doc(db, 'analytics', 'global'), payload, { merge: true }),
     setDoc(doc(db, 'analytics', 'daily', 'days', todayKey()), payload, { merge: true }),
   ]);
+}
+
+export function trackCloudflareExpand(): void {
+  void trackUsage('cfExpand');
 }
 
 export async function fetchEncryptedTrip(tripId: string): Promise<EncryptedPayload | null> {
@@ -53,6 +59,7 @@ export async function fetchEncryptedTrip(tripId: string): Promise<EncryptedPaylo
   const data = snap.data() as Partial<EncryptedPayload> & {
     writeSeq?: number;
     travelPlanEnabled?: boolean;
+    createdAt?: string;
   };
   if (!data.salt || !data.iv || !data.ciphertext) {
     throw new Error('Stored trip document is malformed.');
@@ -70,6 +77,7 @@ export async function fetchEncryptedTrip(tripId: string): Promise<EncryptedPaylo
     ciphertext: data.ciphertext,
     iterations: typeof data.iterations === 'number' ? data.iterations : undefined,
     travelPlanEnabled: data.travelPlanEnabled === true,
+    createdAt: typeof data.createdAt === 'string' ? data.createdAt : undefined,
   };
 }
 
@@ -151,6 +159,7 @@ export function subscribeToTrip(
       const data = snap.data() as Partial<EncryptedPayload> & {
         writeSeq?: number;
         travelPlanEnabled?: boolean;
+        createdAt?: string;
       };
       if (typeof data.writeSeq === 'number') {
         tripWriteSeqCache.set(tripId, data.writeSeq);
@@ -162,6 +171,7 @@ export function subscribeToTrip(
           ciphertext: data.ciphertext,
           iterations: typeof data.iterations === 'number' ? data.iterations : undefined,
           travelPlanEnabled: data.travelPlanEnabled === true,
+          createdAt: typeof data.createdAt === 'string' ? data.createdAt : undefined,
         });
       }
     },
@@ -184,6 +194,7 @@ export interface DailyStat {
   reads: number;
   writes: number;
   tripsCreated: number;
+  cfExpands: number;
 }
 
 export interface AdminTripRecord {
@@ -198,6 +209,7 @@ export interface FirebaseAdminAnalytics {
   globalReads: number;
   globalWrites: number;
   globalTripsCreated: number;
+  globalCfExpands: number;
   today: DailyStat;
   recentDays: DailyStat[];
   storedTripsCount: number;
@@ -229,6 +241,7 @@ export async function fetchFirebaseAdminAnalytics(): Promise<FirebaseAdminAnalyt
       reads: Number(data.reads ?? 0),
       writes: Number(data.writes ?? 0),
       tripsCreated: Number(data.tripsCreated ?? 0),
+      cfExpands: Number(data.cfExpands ?? 0),
     };
   });
 
@@ -273,6 +286,7 @@ export async function fetchFirebaseAdminAnalytics(): Promise<FirebaseAdminAnalyt
     globalReads: Number(globalData.reads ?? 0),
     globalWrites: Number(globalData.writes ?? 0),
     globalTripsCreated: Number(globalData.tripsCreated ?? 0),
+    globalCfExpands: Number(globalData.cfExpands ?? 0),
     today: recentDays[0],
     recentDays,
     storedTripsCount: tripsSnap.size,
