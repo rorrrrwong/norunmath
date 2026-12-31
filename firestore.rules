@@ -25,7 +25,8 @@ service cloud.firestore {
           'createdAt',
           'writeSeq',
           'writeVerifier',
-          'writeProof'
+          'writeProof',
+          'travelPlanEnabled'
         ])
         && data.salt is string && data.salt.size() > 0 && data.salt.size() < 256
         && data.iv is string && data.iv.size() > 0 && data.iv.size() < 256
@@ -33,6 +34,7 @@ service cloud.firestore {
         && data.updatedAt is string
         && (!('createdAt' in data) || data.createdAt is string)
         && (!('iterations' in data) || (data.iterations is int && data.iterations >= 150000 && data.iterations <= 2000000))
+        && (!('travelPlanEnabled' in data) || data.travelPlanEnabled is bool)
         && data.writeSeq is int && data.writeSeq >= 0
         && isHex64(data.writeVerifier);
     }
@@ -54,7 +56,11 @@ service cloud.firestore {
       let createdAtPreserved = !('createdAt' in resource.data)
         || request.resource.data.createdAt == resource.data.createdAt;
 
-      return (isLegacyUpgrade || isAuthorizedChain) && createdAtPreserved;
+      // Collaborators cannot alter the admin-controlled travelPlanEnabled flag (default Off)
+      let travelFlagPreserved = request.resource.data.get('travelPlanEnabled', false)
+        == resource.data.get('travelPlanEnabled', false);
+
+      return (isLegacyUpgrade || isAuthorizedChain) && createdAtPreserved && travelFlagPreserved;
     }
 
     function isValidCounterIncrement(field) {
@@ -79,15 +85,21 @@ service cloud.firestore {
       // Anyone with the deterministic SHA-256 tripId can fetch the encrypted blob
       allow get: if isValidTripId(tripId);
 
-      // New trip creation must start at writeSeq == 0 with a valid verifier
+      // New trip creation must start at writeSeq == 0 with a valid verifier and default travelPlanEnabled (unset/Off)
       allow create: if isValidTripId(tripId)
         && isValidTripPayload(request.resource.data)
-        && request.resource.data.writeSeq == 0;
+        && request.resource.data.writeSeq == 0
+        && !('travelPlanEnabled' in request.resource.data);
 
-      // Updates must prove knowledge of the Trip Password via one-time writeProof
+      // Collaborator updates must prove knowledge of the Trip Password;
+      // Admin may only toggle the unencrypted travelPlanEnabled boolean.
       allow update: if isValidTripId(tripId)
-        && isValidTripPayload(request.resource.data)
-        && isValidTripUpdate();
+        && (
+          (isValidTripPayload(request.resource.data) && isValidTripUpdate())
+          || (isAdmin()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['travelPlanEnabled'])
+            && request.resource.data.travelPlanEnabled is bool)
+        );
 
       // Only the pinned Admin UID can list or delete trip documents
       allow list, delete: if isAdmin();
