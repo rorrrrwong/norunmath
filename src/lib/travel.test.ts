@@ -3,6 +3,8 @@ import type { TravelSpot } from '../types';
 import {
   buildGoogleMapsDirectionsUrl,
   buildGoogleMapsSearchUrl,
+  expandEntriesForDate,
+  expandSpotForDisplay,
   getDateRangeList,
   getEndingHotelsForDate,
   getHotelBadgeForDate,
@@ -10,6 +12,7 @@ import {
   getSpotsForDate,
   getStartingHotelsForDate,
   isDateOutsideTripRange,
+  isDisplayEntryPast,
   isShortGoogleMapsUrl,
   isSpotPast,
   parseGoogleMapsUrl,
@@ -100,6 +103,59 @@ describe('travel helpers', () => {
     expect(getHotelBadgeForDate(hotelA, '2026-12-31')).toEqual(['Check-out at 11:00']);
     expect(getHotelBadgeForDate(hotelB, '2026-12-31')).toEqual(['Check-in at 14:00']);
     expect(getHotelBadgeForDate(hotelA, '2026-12-30')).toEqual(['Staying']);
+  });
+
+  it('expands dual-location travel spots into Depart/Arrive legs including overnight endDate', () => {
+    const flight = makeSpot({
+      id: 't1',
+      title: 'JL029',
+      category: 'travel',
+      date: '2026-12-31',
+      time: '10:00',
+      endDate: '2027-01-01',
+      endTime: '14:00',
+      location: 'HKG Airport',
+      timeZone: 'Asia/Hong_Kong',
+      endLocation: 'HND Airport',
+      endTimeZone: 'Asia/Tokyo',
+    });
+
+    const legs = expandSpotForDisplay(flight);
+    expect(legs).toHaveLength(2);
+    expect(legs[0].entryKey).toBe('t1:start');
+    expect(legs[0].leg).toBe('start');
+    expect(legs[0].hasBothLegs).toBe(true);
+    expect(legs[1].entryKey).toBe('t1:end');
+    expect(legs[1].leg).toBe('end');
+    expect(legs[1].displayDate).toBe('2027-01-01');
+
+    // Date range includes overnight endDate
+    expect(getDateRangeList('2026-12-31', '2026-12-31', [flight])).toEqual([
+      '2026-12-31',
+      '2027-01-01',
+    ]);
+
+    // Each day gets only its matching leg
+    expect(expandEntriesForDate([flight], '2026-12-31').map((e) => e.entryKey)).toEqual(['t1:start']);
+    expect(expandEntriesForDate([flight], '2027-01-01').map((e) => e.entryKey)).toEqual(['t1:end']);
+
+    // Independent past-event detection: 2026-12-31 04:00 UTC => 12:00 HKT, 13:00 JST
+    const nowUtc = Date.parse('2026-12-31T04:00:00Z');
+    expect(isDisplayEntryPast(legs[0], nowUtc)).toBe(true);
+    expect(isDisplayEntryPast(legs[1], nowUtc)).toBe(false);
+
+    // End-only travel spot emits 1 entry
+    const endOnly = makeSpot({
+      id: 't2',
+      title: 'Airport Express',
+      category: 'travel',
+      location: '',
+      endLocation: 'Tokyo Station',
+    });
+    const endOnlyLegs = expandSpotForDisplay(endOnly);
+    expect(endOnlyLegs).toHaveLength(1);
+    expect(endOnlyLegs[0].leg).toBe('end');
+    expect(endOnlyLegs[0].hasBothLegs).toBe(false);
   });
 
   it('sorts spots by time inside a date and by category globally', () => {
