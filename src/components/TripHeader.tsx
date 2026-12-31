@@ -11,6 +11,7 @@ interface TripHeaderProps {
   syncMessage: string | null;
   isRefreshing: boolean;
   isExportingPdf: boolean;
+  createdAt?: string;
   startDate?: string;
   endDate?: string;
   pdfTitle?: string;
@@ -28,6 +29,7 @@ export const TripHeader: React.FC<TripHeaderProps> = ({
   syncMessage,
   isRefreshing,
   isExportingPdf,
+  createdAt,
   startDate,
   endDate,
   pdfTitle = 'Download trip summary as PDF',
@@ -78,6 +80,12 @@ export const TripHeader: React.FC<TripHeaderProps> = ({
             {badgeLabel}
           </span>
         </div>
+
+        {createdAt && (
+          <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+            Created <span className="mono">{createdAt.slice(0, 10)}</span>
+          </div>
+        )}
 
         {onChangeDateRange && (
           <div className="trip-dates-row">
