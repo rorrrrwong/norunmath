@@ -22,16 +22,17 @@ import { DateRangePicker } from '../DateRangePicker';
 interface TravelSpotModalProps {
   initialSpot: TravelSpot | null;
   defaultDate: string;
+  defaultStartTime?: string;
   expenses: Expense[];
   defaultCurrency: string;
   onSave: (spot: TravelSpot) => void;
   onCancel: () => void;
 }
 
-function addOneHour(hhmm: string): string {
+function addMinutes(hhmm: string, mins: number): string {
   const match = /^(\d{2}):(\d{2})$/.exec(hhmm);
   if (!match) return '';
-  const totalMinutes = (Number(match[1]) * 60 + Number(match[2]) + 60) % (24 * 60);
+  const totalMinutes = (Number(match[1]) * 60 + Number(match[2]) + mins) % (24 * 60);
   const h = String(Math.floor(totalMinutes / 60)).padStart(2, '0');
   const m = String(totalMinutes % 60).padStart(2, '0');
   return `${h}:${m}`;
@@ -40,21 +41,25 @@ function addOneHour(hhmm: string): string {
 export const TravelSpotModal: React.FC<TravelSpotModalProps> = ({
   initialSpot,
   defaultDate,
+  defaultStartTime,
   expenses,
   defaultCurrency,
   onSave,
   onCancel,
 }) => {
   const isEditing = Boolean(initialSpot);
+  const initialNewStart = defaultStartTime || '09:00';
   const [title, setTitle] = useState(initialSpot?.title ?? '');
   const [category, setCategory] = useState<TravelCategory>(initialSpot?.category ?? 'visit');
   const [date, setDate] = useState(initialSpot?.date ?? defaultDate);
-  const [time, setTime] = useState(initialSpot ? (initialSpot.time ?? '') : '09:00');
-  const [endTime, setEndTime] = useState(initialSpot ? (initialSpot.endTime ?? '') : '10:00');
+  const [time, setTime] = useState(initialSpot ? (initialSpot.time ?? '') : initialNewStart);
+  const [endTime, setEndTime] = useState(
+    initialSpot ? (initialSpot.endTime ?? '') : addMinutes(initialNewStart, 60)
+  );
 
   function handleStartTimeChange(nextTime: string) {
     setTime(nextTime);
-    setEndTime(nextTime ? addOneHour(nextTime) : '');
+    setEndTime(nextTime ? addMinutes(nextTime, 60) : '');
   }
 
   // Hotel / Hostel fields
