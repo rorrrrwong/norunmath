@@ -328,7 +328,12 @@ const TripWorkspace: React.FC<{ initialTripName: string }> = ({ initialTripName 
     let nextEnd = currentPlan.endDate;
 
     const primaryDate = getSpotPrimaryDate(spot);
-    const checkOutDate = spot.category === 'hotel' ? spot.checkOutDate || primaryDate : primaryDate;
+    const checkOutDate =
+      spot.category === 'hotel'
+        ? spot.checkOutDate || primaryDate
+        : spot.category === 'travel'
+        ? spot.endDate || primaryDate
+        : primaryDate;
     const outsideStart = isDateOutsideTripRange(primaryDate, nextStart, nextEnd);
     const outsideEnd = isDateOutsideTripRange(checkOutDate, nextStart, nextEnd);
 
