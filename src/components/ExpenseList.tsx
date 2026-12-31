@@ -107,7 +107,7 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
                         type="button"
                         className="linked-chip"
                         onClick={() => onJumpToSpot(spot)}
-                        title="View in Travel Spots"
+                        title="View in Itinerary"
                       >
                         <span aria-hidden="true">📍</span>
                         <span>{spot.title}</span>
