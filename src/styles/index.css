@@ -980,8 +980,15 @@ button {
 }
 
 /* Main Workspace Tab Bar */
+.main-tabs-wrap {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  margin-bottom: 18px;
+}
+
 .main-tabs {
-  display: inline-grid;
+  display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 4px;
   width: fit-content;
@@ -990,7 +997,7 @@ button {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   padding: 4px;
-  margin-bottom: 18px;
+  margin: 0 auto;
 }
 
 .main-tab-btn {
