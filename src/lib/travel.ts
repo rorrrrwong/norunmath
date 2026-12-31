@@ -179,6 +179,9 @@ export function getDateRangeList(
       }
     } else if (s.date && /^\d{4}-\d{2}-\d{2}$/.test(s.date)) {
       set.add(s.date);
+      if (s.category === 'travel' && s.endDate && /^\d{4}-\d{2}-\d{2}$/.test(s.endDate)) {
+        set.add(s.endDate);
+      }
     }
   }
 
@@ -447,7 +450,194 @@ export function isSpotPast(spot: TravelSpot, nowMs: number = Date.now()): boolea
   return endRef < localNow.time;
 }
 
-export function getSpotLocationQuery(spot: TravelSpot): string {
+export type TravelLeg = 'start' | 'end';
+
+export interface TravelDisplayEntry {
+  entryKey: string; // spot.id, or `${spot.id}:start` / `${spot.id}:end`
+  sourceSpot: TravelSpot; // Original single record (used for Edit / Delete / Expense linking)
+  leg?: TravelLeg;
+  hasBothLegs: boolean;
+  displayDate: string;
+  displayTime?: string;
+  displayEndTime?: string; // Used only for single-card entries
+  displayLocation: string;
+  displayAddress?: string;
+  displayPhone?: string;
+  displayLat?: number;
+  displayLng?: number;
+  displayTimeZone?: string;
+}
+
+export function expandSpotForDisplay(spot: TravelSpot): TravelDisplayEntry[] {
+  const hasStart = spot.location.trim().length > 0;
+  const hasEnd = Boolean(spot.endLocation && spot.endLocation.trim().length > 0);
+
+  if (spot.category === 'travel' && (hasStart || hasEnd)) {
+    if (hasStart && hasEnd) {
+      return [
+        {
+          entryKey: `${spot.id}:start`,
+          sourceSpot: spot,
+          leg: 'start',
+          hasBothLegs: true,
+          displayDate: spot.date,
+          displayTime: spot.time,
+          displayLocation: spot.location,
+          displayAddress: spot.address,
+          displayPhone: spot.phone,
+          displayLat: spot.lat,
+          displayLng: spot.lng,
+          displayTimeZone: spot.timeZone,
+        },
+        {
+          entryKey: `${spot.id}:end`,
+          sourceSpot: spot,
+          leg: 'end',
+          hasBothLegs: true,
+          displayDate: spot.endDate || spot.date,
+          displayTime: spot.endTime || spot.time,
+          displayLocation: spot.endLocation!,
+          displayAddress: spot.endAddress,
+          displayPhone: spot.endPhone,
+          displayLat: spot.endLat,
+          displayLng: spot.endLng,
+          displayTimeZone: spot.endTimeZone || spot.timeZone,
+        },
+      ];
+    }
+
+    if (hasEnd) {
+      return [
+        {
+          entryKey: spot.id,
+          sourceSpot: spot,
+          leg: 'end',
+          hasBothLegs: false,
+          displayDate: spot.endDate || spot.date,
+          displayTime: spot.endTime || spot.time,
+          displayLocation: spot.endLocation!,
+          displayAddress: spot.endAddress,
+          displayPhone: spot.endPhone,
+          displayLat: spot.endLat,
+          displayLng: spot.endLng,
+          displayTimeZone: spot.endTimeZone || spot.timeZone,
+        },
+      ];
+    }
+
+    return [
+      {
+        entryKey: spot.id,
+        sourceSpot: spot,
+        leg: 'start',
+        hasBothLegs: false,
+        displayDate: spot.date,
+        displayTime: spot.time,
+        displayEndTime: spot.endTime,
+        displayLocation: spot.location,
+        displayAddress: spot.address,
+        displayPhone: spot.phone,
+        displayLat: spot.lat,
+        displayLng: spot.lng,
+        displayTimeZone: spot.timeZone,
+      },
+    ];
+  }
+
+  return [
+    {
+      entryKey: spot.id,
+      sourceSpot: spot,
+      hasBothLegs: false,
+      displayDate: getSpotPrimaryDate(spot),
+      displayTime: getSpotPrimaryTime(spot) || undefined,
+      displayEndTime: spot.category === 'hotel' ? undefined : spot.endTime,
+      displayLocation: spot.location,
+      displayAddress: spot.address,
+      displayPhone: spot.phone,
+      displayLat: spot.lat,
+      displayLng: spot.lng,
+      displayTimeZone: spot.timeZone,
+    },
+  ];
+}
+
+function compareDisplayEntriesByTime(a: TravelDisplayEntry, b: TravelDisplayEntry): number {
+  const ta = a.displayTime || '';
+  const tb = b.displayTime || '';
+  if (ta && !tb) return -1;
+  if (!ta && tb) return 1;
+  if (ta !== tb) return ta.localeCompare(tb);
+  if (a.sourceSpot.id === b.sourceSpot.id && a.leg !== b.leg) {
+    return a.leg === 'start' ? -1 : 1;
+  }
+  return a.sourceSpot.title.localeCompare(b.sourceSpot.title);
+}
+
+export function sortDisplayEntries(
+  entries: TravelDisplayEntry[],
+  sortBy: 'date' | 'category'
+): TravelDisplayEntry[] {
+  return [...entries].sort((a, b) => {
+    if (sortBy === 'category') {
+      const catDiff =
+        TRAVEL_CATEGORIES.indexOf(a.sourceSpot.category) -
+        TRAVEL_CATEGORIES.indexOf(b.sourceSpot.category);
+      if (catDiff !== 0) return catDiff;
+    }
+    if (a.displayDate !== b.displayDate) {
+      return a.displayDate.localeCompare(b.displayDate);
+    }
+    return compareDisplayEntriesByTime(a, b);
+  });
+}
+
+export function expandEntriesForDate(
+  spots: TravelSpot[],
+  date: string
+): TravelDisplayEntry[] {
+  const out: TravelDisplayEntry[] = [];
+  for (const spot of spots) {
+    if (spot.category === 'hotel') {
+      if ((spot.checkInDate || spot.date) === date) {
+        out.push(...expandSpotForDisplay(spot));
+      }
+      continue;
+    }
+    for (const entry of expandSpotForDisplay(spot)) {
+      if (entry.displayDate === date) {
+        out.push(entry);
+      }
+    }
+  }
+  return out.sort(compareDisplayEntriesByTime);
+}
+
+export function isDisplayEntryPast(
+  entry: TravelDisplayEntry,
+  nowMs: number = Date.now()
+): boolean {
+  if (entry.sourceSpot.category === 'hotel') {
+    return isSpotPast(entry.sourceSpot, nowMs);
+  }
+  const localNow = getLocalNowParts(entry.displayTimeZone, nowMs);
+  if (!entry.displayDate) return false;
+  if (entry.displayDate < localNow.date) return true;
+  if (entry.displayDate > localNow.date) return false;
+
+  const endRef = entry.hasBothLegs
+    ? entry.displayTime
+    : entry.displayEndTime || entry.displayTime;
+  if (!endRef) return false;
+  return endRef < localNow.time;
+}
+
+export type MapLocationTarget = Pick<
+  TravelSpot,
+  'title' | 'location' | 'address' | 'lat' | 'lng'
+>;
+
+export function getSpotLocationQuery(spot: MapLocationTarget): string {
   if (typeof spot.lat === 'number' && typeof spot.lng === 'number') {
     return `${spot.lat},${spot.lng}`;
   }
@@ -455,7 +645,7 @@ export function getSpotLocationQuery(spot: TravelSpot): string {
   return parts.join(', ');
 }
 
-export function buildGoogleMapsSearchUrl(spot: Pick<TravelSpot, 'title' | 'location' | 'address' | 'lat' | 'lng'>): string {
+export function buildGoogleMapsSearchUrl(spot: MapLocationTarget): string {
   let query = '';
   if (spot.location || spot.address || spot.title) {
     query = [spot.location || spot.title, spot.address].filter(Boolean).join(', ');
@@ -466,8 +656,8 @@ export function buildGoogleMapsSearchUrl(spot: Pick<TravelSpot, 'title' | 'locat
 }
 
 export function buildGoogleMapsDirectionsUrl(
-  origin: TravelSpot,
-  destination: TravelSpot,
+  origin: MapLocationTarget,
+  destination: MapLocationTarget,
   mode: TravelMode = 'transit'
 ): string {
   const o = getSpotLocationQuery(origin);
