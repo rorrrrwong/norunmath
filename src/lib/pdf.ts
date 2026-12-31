@@ -3,7 +3,8 @@ import { jsPDF } from 'jspdf';
 
 export async function exportElementToPdf(
   element: HTMLElement,
-  filename: string
+  filename: string,
+  suffix = 'summary'
 ): Promise<void> {
   const canvas = await html2canvas(element, {
     scale: 2,
@@ -42,5 +43,5 @@ export async function exportElementToPdf(
   }
 
   const safeName = filename.replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^-|-$/g, '');
-  pdf.save(`${safeName || 'trip'}-summary.pdf`);
+  pdf.save(`${safeName || 'trip'}-${suffix}.pdf`);
 }
