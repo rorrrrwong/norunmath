@@ -8,6 +8,7 @@ import {
   increment,
   onSnapshot,
   setDoc,
+  updateDoc,
 } from 'firebase/firestore';
 import { deriveWriteAuthStep } from './crypto';
 import { db } from './firebase';
@@ -49,7 +50,10 @@ export async function fetchEncryptedTrip(tripId: string): Promise<EncryptedPaylo
     return null;
   }
 
-  const data = snap.data() as Partial<EncryptedPayload> & { writeSeq?: number };
+  const data = snap.data() as Partial<EncryptedPayload> & {
+    writeSeq?: number;
+    travelPlanEnabled?: boolean;
+  };
   if (!data.salt || !data.iv || !data.ciphertext) {
     throw new Error('Stored trip document is malformed.');
   }
@@ -65,6 +69,7 @@ export async function fetchEncryptedTrip(tripId: string): Promise<EncryptedPaylo
     iv: data.iv,
     ciphertext: data.ciphertext,
     iterations: typeof data.iterations === 'number' ? data.iterations : undefined,
+    travelPlanEnabled: data.travelPlanEnabled === true,
   };
 }
 
@@ -143,7 +148,10 @@ export function subscribeToTrip(
     ref,
     (snap) => {
       if (!snap.exists()) return;
-      const data = snap.data() as Partial<EncryptedPayload> & { writeSeq?: number };
+      const data = snap.data() as Partial<EncryptedPayload> & {
+        writeSeq?: number;
+        travelPlanEnabled?: boolean;
+      };
       if (typeof data.writeSeq === 'number') {
         tripWriteSeqCache.set(tripId, data.writeSeq);
       }
@@ -153,6 +161,7 @@ export function subscribeToTrip(
           iv: data.iv,
           ciphertext: data.ciphertext,
           iterations: typeof data.iterations === 'number' ? data.iterations : undefined,
+          travelPlanEnabled: data.travelPlanEnabled === true,
         });
       }
     },
@@ -182,6 +191,7 @@ export interface AdminTripRecord {
   createdAt: string | null;
   updatedAt: string | null;
   sizeBytes: number;
+  travelPlanEnabled: boolean;
 }
 
 export interface FirebaseAdminAnalytics {
@@ -235,6 +245,7 @@ export async function fetchFirebaseAdminAnalytics(): Promise<FirebaseAdminAnalyt
       ciphertext?: string;
       createdAt?: string;
       updatedAt?: string;
+      travelPlanEnabled?: boolean;
     };
     const sizeBytes =
       (data.salt?.length ?? 0) +
@@ -254,6 +265,7 @@ export async function fetchFirebaseAdminAnalytics(): Promise<FirebaseAdminAnalyt
       createdAt,
       updatedAt,
       sizeBytes,
+      travelPlanEnabled: data.travelPlanEnabled === true,
     });
   });
 
@@ -272,6 +284,15 @@ export async function fetchFirebaseAdminAnalytics(): Promise<FirebaseAdminAnalyt
 
 export async function deleteEncryptedTrip(tripId: string): Promise<void> {
   await deleteDoc(doc(db, 'trips', tripId));
+}
+
+export async function setTripTravelPlanEnabled(
+  tripId: string,
+  enabled: boolean
+): Promise<void> {
+  await updateDoc(doc(db, 'trips', tripId), {
+    travelPlanEnabled: enabled,
+  });
 }
 
 export interface GitHubRateBucket {
