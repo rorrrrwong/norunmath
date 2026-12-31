@@ -1,11 +1,14 @@
 import React from 'react';
 import { convertToDefaultCents, formatMoney, toCents } from '../lib/finance';
-import type { Expense, Participant } from '../types';
+import type { Expense, Participant, TravelSpot } from '../types';
 
 interface ExpenseListProps {
   expenses: Expense[];
   participants: Participant[];
   defaultCurrency: string;
+  linkedSpotsByExpenseId?: Map<string, TravelSpot[]>;
+  highlightedExpenseId?: string | null;
+  onJumpToSpot?: (spot: TravelSpot) => void;
   onAddNew: () => void;
   onEdit: (expense: Expense) => void;
   onDelete: (expenseId: string) => void;
@@ -22,6 +25,9 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
   expenses,
   participants,
   defaultCurrency,
+  linkedSpotsByExpenseId,
+  highlightedExpenseId,
+  onJumpToSpot,
   onAddNew,
   onEdit,
   onDelete,
@@ -65,9 +71,15 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
               .join(', ');
 
             const splitCount = exp.splits.filter((s) => s.included).length;
+            const linkedSpots = linkedSpotsByExpenseId?.get(exp.id) ?? [];
+            const isHighlighted = highlightedExpenseId === exp.id;
 
             return (
-              <article key={exp.id} className="expense-item">
+              <article
+                key={exp.id}
+                id={`expense-${exp.id}`}
+                className={`expense-item ${isHighlighted ? 'is-highlighted' : ''}`}
+              >
                 <div className="expense-top">
                   <div>
                     <div className="expense-title">{exp.description}</div>
@@ -86,6 +98,23 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
                     )}
                   </div>
                 </div>
+
+                {linkedSpots.length > 0 && onJumpToSpot && (
+                  <div className="linked-chips-row">
+                    {linkedSpots.map((spot) => (
+                      <button
+                        key={spot.id}
+                        type="button"
+                        className="linked-chip"
+                        onClick={() => onJumpToSpot(spot)}
+                        title="View in Travel Spots"
+                      >
+                        <span aria-hidden="true">📍</span>
+                        <span>{spot.title}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
 
                 <div className="expense-meta">
                   <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
