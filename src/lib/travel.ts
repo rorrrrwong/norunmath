@@ -198,8 +198,13 @@ export function isDateOutsideTripRange(
 
 export function formatShortDate(isoDate: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return isoDate;
-  const [, m, d] = isoDate.split('-');
-  return `${Number(m)}/${Number(d)}`;
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  }).format(dt);
 }
 
 export function formatWeekdayShort(isoDate: string): string {
@@ -290,13 +295,13 @@ export function getHotelBadgeForDate(hotel: TravelSpot, date: string): string[] 
   const badges: string[] = [];
 
   if (co === date && ci !== date) {
-    badges.push(hotel.checkOutTime ? `Check-out ${hotel.checkOutTime}` : 'Check-out');
+    badges.push(hotel.checkOutTime ? `Check-out at ${hotel.checkOutTime}` : 'Check-out');
   }
   if (ci === date) {
-    badges.push(hotel.checkInTime ? `Check-in ${hotel.checkInTime}` : 'Check-in');
+    badges.push(hotel.checkInTime ? `Check-in at ${hotel.checkInTime}` : 'Check-in');
   }
   if (ci === date && co === date && hotel.checkOutTime) {
-    badges.push(`Check-out ${hotel.checkOutTime}`);
+    badges.push(`Check-out at ${hotel.checkOutTime}`);
   }
   if (badges.length === 0 && ci < date && date < co) {
     badges.push('Staying');
