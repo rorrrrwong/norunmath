@@ -465,7 +465,7 @@ export const TravelPlanner: React.FC<TravelPlannerProps> = ({
           })}
         </div>
 
-        {/* Controls Row: + Add Spot left-most */}
+        {/* Controls Row: + Add Plan left-most */}
         <div className="travel-controls">
           <div className="travel-controls-left">
             <button
@@ -477,7 +477,7 @@ export const TravelPlanner: React.FC<TravelPlannerProps> = ({
                 setShowSpotModal(true);
               }}
             >
-              + Add Spot
+              + Add Plan
             </button>
 
             {selectedDate === 'all' && (
@@ -593,7 +593,7 @@ export const TravelPlanner: React.FC<TravelPlannerProps> = ({
                 </h3>
                 {spotsForSelectedDate.length === 0 ? (
                   <div className="empty-state">
-                    No events scheduled for {selectedDate}. Tap <strong>+ Add Spot</strong> to plan this day.
+                    No events scheduled for {selectedDate}. Tap <strong>+ Add Plan</strong> to plan this day.
                   </div>
                 ) : (
                   <div className="stack" style={{ gap: '10px' }}>
@@ -624,7 +624,7 @@ export const TravelPlanner: React.FC<TravelPlannerProps> = ({
               </h3>
               {allFilteredSpots.length === 0 ? (
                 <div className="empty-state">
-                  No spots match your filter. Tap <strong>+ Add Spot</strong> to get started.
+                  No spots match your filter. Tap <strong>+ Add Plan</strong> to get started.
                 </div>
               ) : sortBy === 'category' ? (
                 <div className="stack" style={{ gap: '16px' }}>
