@@ -10,6 +10,10 @@ interface TripHeaderProps {
   syncMessage: string | null;
   isRefreshing: boolean;
   isExportingPdf: boolean;
+  startDate?: string;
+  endDate?: string;
+  pdfTitle?: string;
+  onChangeDateRange?: (startDate: string | undefined, endDate: string | undefined) => void;
   onChangeDefaultCurrency: (newCurrency: string) => void;
   onRefresh: () => void;
   onSavePdf: () => void;
@@ -23,12 +27,19 @@ export const TripHeader: React.FC<TripHeaderProps> = ({
   syncMessage,
   isRefreshing,
   isExportingPdf,
+  startDate,
+  endDate,
+  pdfTitle = 'Download trip summary as PDF',
+  onChangeDateRange,
   onChangeDefaultCurrency,
   onRefresh,
   onSavePdf,
   onLockTrip,
 }) => {
   const [copied, setCopied] = useState(false);
+  const [editingDates, setEditingDates] = useState(false);
+  const [draftStart, setDraftStart] = useState(startDate ?? '');
+  const [draftEnd, setDraftEnd] = useState(endDate ?? '');
 
   async function handleCopyInvite() {
     const link = buildMagicInviteLink(tripName);
@@ -39,6 +50,24 @@ export const TripHeader: React.FC<TripHeaderProps> = ({
     } catch {
       window.prompt('Copy this Invite Link:', link);
     }
+  }
+
+  function handleOpenDateEdit() {
+    setDraftStart(startDate ?? '');
+    setDraftEnd(endDate ?? '');
+    setEditingDates(true);
+  }
+
+  function handleSaveDates(e: React.FormEvent) {
+    e.preventDefault();
+    if (!onChangeDateRange) return;
+    const s = draftStart.trim() || undefined;
+    let en = draftEnd.trim() || undefined;
+    if (s && en && en < s) {
+      en = s;
+    }
+    onChangeDateRange(s, en);
+    setEditingDates(false);
   }
 
   const badgeClass =
@@ -59,6 +88,8 @@ export const TripHeader: React.FC<TripHeaderProps> = ({
       ? 'Sync Error'
       : 'Ready';
 
+  const hasDateRange = Boolean(startDate || endDate);
+
   return (
     <header className="card trip-header">
       <div className="trip-title-block">
@@ -69,6 +100,65 @@ export const TripHeader: React.FC<TripHeaderProps> = ({
             {badgeLabel}
           </span>
         </div>
+
+        {onChangeDateRange && (
+          <div className="trip-dates-row">
+            {!editingDates ? (
+              <button
+                id="btn-edit-trip-dates"
+                type="button"
+                className="trip-dates-pill"
+                onClick={handleOpenDateEdit}
+                title="Edit trip date range"
+              >
+                <span aria-hidden="true">📅</span>
+                {hasDateRange ? (
+                  <span className="mono">
+                    {startDate || '—'} → {endDate || '—'}
+                  </span>
+                ) : (
+                  <span>Set trip dates</span>
+                )}
+              </button>
+            ) : (
+              <form className="trip-dates-form" onSubmit={handleSaveDates}>
+                <label className="sr-only" htmlFor="trip-start-date">
+                  Start Date
+                </label>
+                <input
+                  id="trip-start-date"
+                  type="date"
+                  className="input input-sm mono"
+                  value={draftStart}
+                  onChange={(e) => setDraftStart(e.target.value)}
+                />
+                <span style={{ color: 'var(--text-muted)', fontSize: '0.82rem' }}>→</span>
+                <label className="sr-only" htmlFor="trip-end-date">
+                  End Date
+                </label>
+                <input
+                  id="trip-end-date"
+                  type="date"
+                  className="input input-sm mono"
+                  value={draftEnd}
+                  min={draftStart || undefined}
+                  onChange={(e) => setDraftEnd(e.target.value)}
+                />
+                <button type="submit" className="btn btn-primary btn-sm">
+                  Save
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setEditingDates(false)}
+                >
+                  Cancel
+                </button>
+              </form>
+            )}
+          </div>
+        )}
+
         {syncMessage && (
           <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
             {syncMessage}
@@ -127,7 +217,7 @@ export const TripHeader: React.FC<TripHeaderProps> = ({
           className="btn btn-secondary btn-sm"
           onClick={onSavePdf}
           disabled={isExportingPdf}
-          title="Download trip summary as PDF"
+          title={pdfTitle}
         >
           {isExportingPdf ? 'Exporting...' : 'Save PDF'}
         </button>
