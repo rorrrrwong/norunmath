@@ -96,6 +96,7 @@ export interface EncryptedPayload {
   ciphertext: string;
   iterations?: number;
   travelPlanEnabled?: boolean;
+  createdAt?: string;
 }
 
 export type SyncStatus = 'idle' | 'syncing' | 'saved' | 'error';
