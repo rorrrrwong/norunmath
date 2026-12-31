@@ -1056,6 +1056,7 @@ button {
 
 .date-strip {
   display: flex;
+  justify-content: safe center;
   gap: 8px;
   overflow-x: auto;
   padding-bottom: 6px;
