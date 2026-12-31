@@ -28,6 +28,15 @@ interface TravelSpotModalProps {
   onCancel: () => void;
 }
 
+function addOneHour(hhmm: string): string {
+  const match = /^(\d{2}):(\d{2})$/.exec(hhmm);
+  if (!match) return '';
+  const totalMinutes = (Number(match[1]) * 60 + Number(match[2]) + 60) % (24 * 60);
+  const h = String(Math.floor(totalMinutes / 60)).padStart(2, '0');
+  const m = String(totalMinutes % 60).padStart(2, '0');
+  return `${h}:${m}`;
+}
+
 export const TravelSpotModal: React.FC<TravelSpotModalProps> = ({
   initialSpot,
   defaultDate,
@@ -40,8 +49,13 @@ export const TravelSpotModal: React.FC<TravelSpotModalProps> = ({
   const [title, setTitle] = useState(initialSpot?.title ?? '');
   const [category, setCategory] = useState<TravelCategory>(initialSpot?.category ?? 'visit');
   const [date, setDate] = useState(initialSpot?.date ?? defaultDate);
-  const [time, setTime] = useState(initialSpot?.time ?? '');
-  const [endTime, setEndTime] = useState(initialSpot?.endTime ?? '');
+  const [time, setTime] = useState(initialSpot ? (initialSpot.time ?? '') : '09:00');
+  const [endTime, setEndTime] = useState(initialSpot ? (initialSpot.endTime ?? '') : '10:00');
+
+  function handleStartTimeChange(nextTime: string) {
+    setTime(nextTime);
+    setEndTime(nextTime ? addOneHour(nextTime) : '');
+  }
 
   // Hotel / Hostel fields
   const [checkInDate, setCheckInDate] = useState(initialSpot?.checkInDate ?? defaultDate);
@@ -460,7 +474,7 @@ export const TravelSpotModal: React.FC<TravelSpotModalProps> = ({
                   type="time"
                   className="input mono"
                   value={time}
-                  onChange={(e) => setTime(e.target.value)}
+                  onChange={(e) => handleStartTimeChange(e.target.value)}
                 />
               </div>
               <div className="field">
