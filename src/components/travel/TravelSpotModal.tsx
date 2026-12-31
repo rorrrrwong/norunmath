@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { trackCloudflareExpand } from '../../lib/db';
 import { convertToDefaultCents, formatMoney } from '../../lib/finance';
 import {
   buildGoogleMapsSearchUrl,
@@ -149,6 +150,7 @@ export const TravelSpotModal: React.FC<TravelSpotModalProps> = ({
       setIsExpandingUrl(true);
       try {
         urlToParse = await expandShortGoogleMapsUrl(raw);
+        trackCloudflareExpand();
       } catch (err) {
         setSearchError(
           err instanceof Error
@@ -722,7 +724,7 @@ export const TravelSpotModal: React.FC<TravelSpotModalProps> = ({
               Cancel
             </button>
             <button type="submit" className="btn btn-primary" disabled={isSaving}>
-              {isSaving ? 'Detecting time zone...' : isEditing ? 'Save Changes' : 'Add Spot'}
+              {isSaving ? 'Detecting time zone...' : isEditing ? 'Save Changes' : 'Add Plan'}
             </button>
           </div>
         </form>
