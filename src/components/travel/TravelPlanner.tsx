@@ -51,6 +51,10 @@ export const TravelPlanner: React.FC<TravelPlannerProps> = ({
 
   const [showSpotModal, setShowSpotModal] = useState(false);
   const [editingSpot, setEditingSpot] = useState<TravelSpot | null>(null);
+  const [spotModalDefaults, setSpotModalDefaults] = useState<{
+    date?: string;
+    startTime?: string;
+  } | null>(null);
 
   // Inline card-based directions picking state (default travelmode=transit)
   const [dirFromId, setDirFromId] = useState<string | null>(null);
@@ -225,6 +229,36 @@ export const TravelPlanner: React.FC<TravelPlannerProps> = ({
     setDirToId(spotId);
   }
 
+  function addMinutesToTime(hhmm: string, mins: number): string | undefined {
+    const match = /^(\d{2}):(\d{2})$/.exec(hhmm);
+    if (!match) return undefined;
+    const totalMinutes = (Number(match[1]) * 60 + Number(match[2]) + mins) % (24 * 60);
+    const h = String(Math.floor(totalMinutes / 60)).padStart(2, '0');
+    const m = String(totalMinutes % 60).padStart(2, '0');
+    return `${h}:${m}`;
+  }
+
+  function handleAddPlanAfter(
+    spot: TravelSpot,
+    sectionRole?: 'start' | 'end' | 'day',
+    dayDate?: string
+  ) {
+    const refDate = dayDate || getSpotPrimaryDate(spot) || defaultModalDate;
+    let refEndTime: string | undefined;
+    if (spot.category === 'hotel') {
+      refEndTime = sectionRole === 'start' ? spot.checkOutTime || spot.checkInTime : spot.checkInTime;
+    } else {
+      refEndTime = spot.endTime || spot.time;
+    }
+    const nextStartTime = refEndTime ? addMinutesToTime(refEndTime, 30) : '09:00';
+    setEditingSpot(null);
+    setSpotModalDefaults({
+      date: refDate,
+      startTime: nextStartTime || '09:00',
+    });
+    setShowSpotModal(true);
+  }
+
   function renderSpotCard(
     spot: TravelSpot,
     options?: { sectionRole?: 'start' | 'end' | 'day'; dayDate?: string }
@@ -375,6 +409,16 @@ export const TravelPlanner: React.FC<TravelPlannerProps> = ({
 
           {!isPickingRoute && (
             <div className="spot-card-actions-right">
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() =>
+                  handleAddPlanAfter(spot, options?.sectionRole, options?.dayDate)
+                }
+                title="Add a new plan starting 30 minutes after this spot ends"
+              >
+                Add plan after ...
+              </button>
               <a
                 href={buildGoogleMapsSearchUrl(spot)}
                 target="_blank"
@@ -387,6 +431,7 @@ export const TravelPlanner: React.FC<TravelPlannerProps> = ({
                 type="button"
                 className="btn btn-ghost btn-sm"
                 onClick={() => {
+                  setSpotModalDefaults(null);
                   setEditingSpot(spot);
                   setShowSpotModal(true);
                 }}
@@ -473,6 +518,7 @@ export const TravelPlanner: React.FC<TravelPlannerProps> = ({
               type="button"
               className="btn btn-primary btn-sm"
               onClick={() => {
+                setSpotModalDefaults(null);
                 setEditingSpot(null);
                 setShowSpotModal(true);
               }}
@@ -681,17 +727,20 @@ export const TravelPlanner: React.FC<TravelPlannerProps> = ({
       {showSpotModal && (
         <TravelSpotModal
           initialSpot={editingSpot}
-          defaultDate={defaultModalDate}
+          defaultDate={spotModalDefaults?.date ?? defaultModalDate}
+          defaultStartTime={spotModalDefaults?.startTime}
           expenses={expenses}
           defaultCurrency={defaultCurrency}
           onSave={(spot) => {
             onSaveSpot(spot);
             setShowSpotModal(false);
             setEditingSpot(null);
+            setSpotModalDefaults(null);
           }}
           onCancel={() => {
             setShowSpotModal(false);
             setEditingSpot(null);
+            setSpotModalDefaults(null);
           }}
         />
       )}
