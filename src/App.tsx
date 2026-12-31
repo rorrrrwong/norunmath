@@ -539,7 +539,7 @@ const TripWorkspace: React.FC<{ initialTripName: string }> = ({ initialTripName 
           endDate={travelPlan.endDate}
           pdfTitle={
             effectiveTab === 'travel'
-              ? 'Download travel plan as PDF (no map)'
+              ? 'Download itinerary as PDF (no map)'
               : 'Download trip summary as PDF'
           }
           onChangeDateRange={handleChangeTripDates}
@@ -569,7 +569,7 @@ const TripWorkspace: React.FC<{ initialTripName: string }> = ({ initialTripName 
               className={`main-tab-btn ${effectiveTab === 'travel' ? 'active' : ''}`}
               onClick={() => setActiveTab('travel')}
             >
-              Travel Spots ({travelPlan.spots.length})
+              Itinerary ({travelPlan.spots.length})
             </button>
           </nav>
         )}
