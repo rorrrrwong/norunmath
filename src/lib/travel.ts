@@ -588,7 +588,7 @@ export async function searchPlace(query: string): Promise<PlaceSearchResult[]> {
  * (maps.app.goo.gl / goo.gl/maps). Leave empty until deployed; paste your
  * https://<name>.<subdomain>.workers.dev URL here to enable 1-click expansion.
  */
-export const MAPS_EXPANDER_URL = '';
+export const MAPS_EXPANDER_URL: string = '';
 
 export function isShortGoogleMapsUrl(rawUrl: string): boolean {
   try {
