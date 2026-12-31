@@ -18,7 +18,6 @@ import {
 } from './lib/db';
 import { computeTripSummary } from './lib/finance';
 import { fetchExchangeRate } from './lib/fx';
-import { exportElementToPdf } from './lib/pdf';
 import { getSpotPrimaryDate, isDateOutsideTripRange } from './lib/travel';
 import type {
   Expense,
@@ -65,7 +64,6 @@ const TripWorkspace: React.FC<{ initialTripName: string }> = ({ initialTripName 
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [noticeBanner, setNoticeBanner] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [isExportingPdf, setIsExportingPdf] = useState(false);
 
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [showExpenseModal, setShowExpenseModal] = useState(false);
@@ -553,26 +551,9 @@ const TripWorkspace: React.FC<{ initialTripName: string }> = ({ initialTripName 
 
   const effectiveTab = travelPlanEnabled ? activeTab : 'expenses';
 
-  async function handleSavePdf() {
-    if (!tripData || isExportingPdf) return;
-    const isTravelPdf = effectiveTab === 'travel';
-    const targetEl = isTravelPdf ? travelPrintRef.current : summaryRef.current;
-    if (!targetEl) return;
-
-    setIsExportingPdf(true);
-    try {
-      await exportElementToPdf(
-        targetEl,
-        tripData.tripName,
-        isTravelPdf ? 'travel-plan' : 'summary'
-      );
-    } catch (err) {
-      setNoticeBanner(
-        err instanceof Error ? `PDF export failed: ${err.message}` : 'PDF export failed.'
-      );
-    } finally {
-      setIsExportingPdf(false);
-    }
+  function handleSavePdf() {
+    if (!tripData) return;
+    window.print();
   }
 
   return (
@@ -584,19 +565,19 @@ const TripWorkspace: React.FC<{ initialTripName: string }> = ({ initialTripName 
           syncStatus={syncStatus}
           syncMessage={syncMessage}
           isRefreshing={isRefreshing}
-          isExportingPdf={isExportingPdf}
+          isExportingPdf={false}
           createdAt={tripCreatedAt}
           startDate={travelPlan.startDate}
           endDate={travelPlan.endDate}
           pdfTitle={
             effectiveTab === 'travel'
-              ? 'Download itinerary as PDF (no map)'
-              : 'Download trip summary as PDF'
+              ? 'Print / Save itinerary as selectable-text PDF (no map)'
+              : 'Print / Save trip summary as selectable-text PDF'
           }
           onChangeDateRange={handleChangeTripDates}
           onChangeDefaultCurrency={handleChangeDefaultCurrency}
           onRefresh={handleRefresh}
-          onSavePdf={() => void handleSavePdf()}
+          onSavePdf={handleSavePdf}
           onLockTrip={handleLockTrip}
         />
 
@@ -721,13 +702,13 @@ const TripWorkspace: React.FC<{ initialTripName: string }> = ({ initialTripName 
         )}
       </div>
 
-      <PrintableSummary
-        tripData={tripData}
-        summary={summary}
-        summaryRef={summaryRef}
-      />
-
-      {travelPlanEnabled && (
+      {effectiveTab === 'expenses' ? (
+        <PrintableSummary
+          tripData={tripData}
+          summary={summary}
+          summaryRef={summaryRef}
+        />
+      ) : (
         <PrintableTravelPlan
           tripName={tripData.tripName}
           defaultCurrency={tripData.defaultCurrency}
