@@ -10,6 +10,7 @@ import {
   deleteEncryptedTrip,
   fetchFirebaseAdminAnalytics,
   fetchGitHubAdminStats,
+  setTripTravelPlanEnabled,
   type FirebaseAdminAnalytics,
   type GitHubAdminStats,
 } from '../lib/db';
@@ -46,6 +47,7 @@ export const AdminPortal: React.FC = () => {
   const [loadingStats, setLoadingStats] = useState(false);
   const [tripSortBy, setTripSortBy] = useState<'updatedAt' | 'createdAt'>('updatedAt');
   const [deletingTripId, setDeletingTripId] = useState<string | null>(null);
+  const [togglingTripId, setTogglingTripId] = useState<string | null>(null);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => {
@@ -136,6 +138,32 @@ export const AdminPortal: React.FC = () => {
       );
     } finally {
       setDeletingTripId(null);
+    }
+  }
+
+  async function handleToggleTravelPlan(tripId: string, nextEnabled: boolean) {
+    setTogglingTripId(tripId);
+    setFbError(null);
+    try {
+      await setTripTravelPlanEnabled(tripId, nextEnabled);
+      setFbStats((prev) =>
+        prev
+          ? {
+              ...prev,
+              trips: prev.trips.map((t) =>
+                t.tripId === tripId ? { ...t, travelPlanEnabled: nextEnabled } : t
+              ),
+            }
+          : prev
+      );
+    } catch (err) {
+      setFbError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to update Travel Plan toggle (ensure updated firestore.rules are published).'
+      );
+    } finally {
+      setTogglingTripId(null);
     }
   }
 
@@ -398,6 +426,7 @@ export const AdminPortal: React.FC = () => {
                       <th>Trip ID (SHA-256)</th>
                       <th>Created</th>
                       <th>Last Updated</th>
+                      <th>Travel Plan</th>
                       <th className="num">Size</th>
                       <th className="num">Action</th>
                     </tr>
@@ -419,6 +448,28 @@ export const AdminPortal: React.FC = () => {
                           </td>
                           <td style={{ fontSize: '0.8rem' }}>
                             {t.updatedAt ? new Date(t.updatedAt).toLocaleString() : '—'}
+                          </td>
+                          <td>
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={t.travelPlanEnabled}
+                              aria-label={`Toggle Travel Plan for ${t.tripId.slice(0, 12)}`}
+                              className={`toggle-switch ${t.travelPlanEnabled ? 'is-on' : ''}`}
+                              disabled={togglingTripId === t.tripId}
+                              onClick={() =>
+                                void handleToggleTravelPlan(t.tripId, !t.travelPlanEnabled)
+                              }
+                            >
+                              <span className="toggle-knob" />
+                              <span className="toggle-text">
+                                {togglingTripId === t.tripId
+                                  ? '...'
+                                  : t.travelPlanEnabled
+                                  ? 'On'
+                                  : 'Off'}
+                              </span>
+                            </button>
                           </td>
                           <td className="num mono">{formatBytes(t.sizeBytes)}</td>
                           <td className="num">
