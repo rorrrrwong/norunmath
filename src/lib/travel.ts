@@ -213,8 +213,50 @@ export function formatWeekdayShort(isoDate: string): string {
 }
 
 /**
- * Returns all hotel/hostel spots covering the given date
- * (checkInDate <= date <= checkOutDate), allowing multiple hotels on the same day.
+ * Returns all hotel/hostel spots where the user stayed the PREVIOUS night
+ * (checkInDate < date && date <= checkOutDate).
+ * Check-in day hotels are NOT pinned here; they appear in the day's regular itinerary.
+ */
+export function getStartingHotelsForDate(spots: TravelSpot[], date: string): TravelSpot[] {
+  return spots
+    .filter((s) => {
+      if (s.category !== 'hotel') return false;
+      const ci = s.checkInDate || s.date;
+      const co = s.checkOutDate || ci;
+      if (!ci) return false;
+      return ci < date && date <= co;
+    })
+    .sort((a, b) => {
+      const ta = a.checkOutTime || '99:99';
+      const tb = b.checkOutTime || '99:99';
+      if (ta !== tb) return ta.localeCompare(tb);
+      return a.title.localeCompare(b.title);
+    });
+}
+
+/**
+ * Returns all hotel/hostel spots where the user stays OVERNIGHT on the given date
+ * (checkInDate <= date && date < checkOutDate).
+ */
+export function getEndingHotelsForDate(spots: TravelSpot[], date: string): TravelSpot[] {
+  return spots
+    .filter((s) => {
+      if (s.category !== 'hotel') return false;
+      const ci = s.checkInDate || s.date;
+      const co = s.checkOutDate || ci;
+      if (!ci) return false;
+      return ci <= date && date < co;
+    })
+    .sort((a, b) => {
+      const ta = a.checkInTime || '99:99';
+      const tb = b.checkInTime || '99:99';
+      if (ta !== tb) return ta.localeCompare(tb);
+      return a.title.localeCompare(b.title);
+    });
+}
+
+/**
+ * Returns all hotel/hostel spots covering the given date (used for PDF / summary).
  */
 export function getHotelsForDate(spots: TravelSpot[], date: string): TravelSpot[] {
   return spots
@@ -226,7 +268,6 @@ export function getHotelsForDate(spots: TravelSpot[], date: string): TravelSpot[
       return ci <= date && date <= co;
     })
     .sort((a, b) => {
-      // Check-out hotels first (morning departure), then staying, then check-in
       const aRank = (a.checkOutDate || a.date) === date && (a.checkInDate || a.date) < date ? 0 : 1;
       const bRank = (b.checkOutDate || b.date) === date && (b.checkInDate || b.date) < date ? 0 : 1;
       if (aRank !== bRank) return aRank - bRank;
@@ -264,12 +305,17 @@ export function getHotelBadgeForDate(hotel: TravelSpot, date: string): string[] 
 }
 
 /**
- * Returns non-hotel spots for the given date sorted chronologically by time
- * (timed spots first, then untimed).
+ * Returns regular spots for the given date PLUS hotels whose check-in date is that day,
+ * sorted chronologically by time (checkInTime for hotels, timed spots first, then untimed).
  */
 export function getSpotsForDate(spots: TravelSpot[], date: string): TravelSpot[] {
   return spots
-    .filter((s) => s.category !== 'hotel' && s.date === date)
+    .filter((s) => {
+      if (s.category === 'hotel') {
+        return (s.checkInDate || s.date) === date;
+      }
+      return s.date === date;
+    })
     .sort((a, b) => compareByTime(a, b));
 }
 
@@ -535,6 +581,81 @@ export async function searchPlace(query: string): Promise<PlaceSearchResult[]> {
       lng: Number(r.lon),
     };
   });
+}
+
+/**
+ * Optional Cloudflare Worker endpoint for expanding shortened Google Maps links
+ * (maps.app.goo.gl / goo.gl/maps). Leave empty until deployed; paste your
+ * https://<name>.<subdomain>.workers.dev URL here to enable 1-click expansion.
+ */
+export const MAPS_EXPANDER_URL = '';
+
+export function isShortGoogleMapsUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+    return (
+      parsed.hostname === 'maps.app.goo.gl' ||
+      (parsed.hostname === 'goo.gl' && parsed.pathname.startsWith('/maps'))
+    );
+  } catch {
+    return false;
+  }
+}
+
+export async function expandShortGoogleMapsUrl(rawUrl: string): Promise<string> {
+  if (!MAPS_EXPANDER_URL) {
+    throw new Error('Short URL expander is not configured yet.');
+  }
+  const sep = MAPS_EXPANDER_URL.includes('?') ? '&' : '?';
+  const res = await fetch(
+    `${MAPS_EXPANDER_URL}${sep}url=${encodeURIComponent(rawUrl.trim())}`,
+    { headers: { Accept: 'application/json' } }
+  );
+  if (!res.ok) {
+    throw new Error(`Failed to expand short link (HTTP ${res.status}).`);
+  }
+  const json = (await res.json()) as { resolvedUrl?: string; error?: string };
+  if (!json.resolvedUrl) {
+    throw new Error(json.error || 'Short link did not resolve to a Google Maps URL.');
+  }
+  return json.resolvedUrl;
+}
+
+export async function reverseGeocodePlace(
+  lat: number,
+  lng: number
+): Promise<PlaceSearchResult | null> {
+  const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&extratags=1&lat=${encodeURIComponent(
+    String(lat)
+  )}&lon=${encodeURIComponent(String(lng))}`;
+  try {
+    const res = await fetch(url, {
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) return null;
+    const r = (await res.json()) as {
+      display_name?: string;
+      name?: string;
+      lat?: string;
+      lon?: string;
+      extratags?: Record<string, string>;
+    };
+    if (!r.display_name) return null;
+    const shortName = r.name || r.display_name.split(',')[0]?.trim() || '';
+    const phone =
+      r.extratags?.['contact:phone'] || r.extratags?.phone || undefined;
+    return {
+      displayName: r.display_name,
+      shortName,
+      address: r.display_name,
+      phone,
+      lat: r.lat ? Number(r.lat) : lat,
+      lng: r.lon ? Number(r.lon) : lng,
+    };
+  } catch {
+    return null;
+  }
 }
 
 export async function lookupTimeZone(
