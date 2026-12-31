@@ -18,6 +18,7 @@ import {
 const SPARK_DAILY_READ_LIMIT = 50_000;
 const SPARK_DAILY_WRITE_LIMIT = 20_000;
 const SPARK_STORAGE_LIMIT_BYTES = 1024 * 1024 * 1024; // 1 GiB
+const CLOUDFLARE_DAILY_LIMIT = 100_000;
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -353,6 +354,25 @@ export const AdminPortal: React.FC = () => {
                       />
                     </div>
                   </div>
+
+                  <div>
+                    <div className="quota-row">
+                      <span>Today&apos;s Cloudflare Worker Expands</span>
+                      <span className="mono">
+                        {fbStats.today.cfExpands.toLocaleString()} /{' '}
+                        {CLOUDFLARE_DAILY_LIMIT.toLocaleString()} (
+                        {pct(fbStats.today.cfExpands, CLOUDFLARE_DAILY_LIMIT)}%)
+                      </span>
+                    </div>
+                    <div className="quota-track">
+                      <div
+                        className="quota-fill"
+                        style={{
+                          width: `${pct(fbStats.today.cfExpands, CLOUDFLARE_DAILY_LIMIT)}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
                 </div>
 
                 <div style={{ overflowX: 'auto' }}>
@@ -363,6 +383,7 @@ export const AdminPortal: React.FC = () => {
                         <th className="num">Reads</th>
                         <th className="num">Writes</th>
                         <th className="num">New Trips</th>
+                        <th className="num">CF Expands</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -372,6 +393,7 @@ export const AdminPortal: React.FC = () => {
                           <td className="num mono">{d.reads}</td>
                           <td className="num mono">{d.writes}</td>
                           <td className="num mono">{d.tripsCreated}</td>
+                          <td className="num mono">{d.cfExpands}</td>
                         </tr>
                       ))}
                       <tr>
@@ -384,6 +406,9 @@ export const AdminPortal: React.FC = () => {
                         </td>
                         <td className="num mono" style={{ fontWeight: 700 }}>
                           {fbStats.globalTripsCreated}
+                        </td>
+                        <td className="num mono" style={{ fontWeight: 700 }}>
+                          {fbStats.globalCfExpands}
                         </td>
                       </tr>
                     </tbody>
