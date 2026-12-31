@@ -6,6 +6,7 @@ import {
   validateExpense,
 } from '../lib/finance';
 import { COMMON_CURRENCIES, fetchExchangeRate } from '../lib/fx';
+import { CATEGORY_META, getSpotPrimaryDate, sortSpots } from '../lib/travel';
 import type {
   ExactCurrency,
   Expense,
@@ -13,13 +14,16 @@ import type {
   PayerEntry,
   SplitMode,
   SplitShareInput,
+  TravelSpot,
 } from '../types';
 
 interface ExpenseFormProps {
   participants: Participant[];
   defaultCurrency: string;
   initialExpense?: Expense | null;
-  onSave: (expense: Expense) => void;
+  travelSpots?: TravelSpot[];
+  initialLinkedSpotIds?: string[];
+  onSave: (expense: Expense, linkedSpotIds?: string[]) => void;
   onCancel: () => void;
 }
 
@@ -27,6 +31,8 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({
   participants,
   defaultCurrency,
   initialExpense,
+  travelSpots,
+  initialLinkedSpotIds,
   onSave,
   onCancel,
 }) => {
@@ -81,7 +87,22 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({
     })
   );
 
+  const [linkedSpotIds, setLinkedSpotIds] = useState<string[]>(
+    initialLinkedSpotIds ?? []
+  );
+
   const [error, setError] = useState<string | null>(null);
+
+  const sortedTravelSpots = useMemo(
+    () => (travelSpots ? sortSpots(travelSpots, 'date') : []),
+    [travelSpots]
+  );
+
+  function toggleSpotLink(spotId: string) {
+    setLinkedSpotIds((prev) =>
+      prev.includes(spotId) ? prev.filter((id) => id !== spotId) : [...prev, spotId]
+    );
+  }
 
   const amountNum = parseFloat(amountStr) || 0;
   const rateNum = parseFloat(exchangeRateStr) || 0;
@@ -211,7 +232,7 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({
       setError(validationError);
       return;
     }
-    onSave(draftExpense);
+    onSave(draftExpense, travelSpots ? linkedSpotIds : undefined);
   }
 
   return (
@@ -547,6 +568,38 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({
               );
             })}
           </div>
+
+          {sortedTravelSpots.length > 0 && (
+            <div className="field">
+              <span className="field-label">
+                Link Locations (Optional) — {linkedSpotIds.length} selected
+              </span>
+              <div className="link-expense-list">
+                {sortedTravelSpots.map((spot) => {
+                  const checked = linkedSpotIds.includes(spot.id);
+                  const meta = CATEGORY_META[spot.category];
+                  return (
+                    <label key={spot.id} className="link-expense-row">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleSpotLink(spot.id)}
+                      />
+                      <span className="link-expense-desc">
+                        <span aria-hidden="true">{meta.icon}</span> {spot.title}{' '}
+                        <span style={{ color: 'var(--text-muted)', fontSize: '0.76rem' }}>
+                          ({getSpotPrimaryDate(spot)})
+                        </span>
+                      </span>
+                      <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                        {meta.shortLabel}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {error && (
             <div className="banner banner-error" role="alert">
