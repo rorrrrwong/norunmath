@@ -34,9 +34,9 @@ export const PrintableTravelPlan: React.FC<PrintableTravelPlanProps> = ({
 
   return (
     <div ref={printRef} className="pdf-export-sheet" aria-hidden="true">
-      <div className="print-header">
+      <div className="print-header" data-pdf-block="">
         <div>
-          <h1 style={{ margin: 0, fontSize: '1.5rem' }}>{tripName} — Travel Plan</h1>
+          <h1 style={{ margin: 0, fontSize: '1.5rem' }}>{tripName} — Itinerary</h1>
           <div style={{ fontSize: '0.88rem', color: '#525b68', marginTop: '4px' }}>
             {travelPlan.startDate || travelPlan.endDate
               ? `${travelPlan.startDate || '—'} → ${travelPlan.endDate || '—'}`
@@ -57,12 +57,22 @@ export const PrintableTravelPlan: React.FC<PrintableTravelPlanProps> = ({
       ) : (
         dates.map((date, idx) => {
           const hotels = getHotelsForDate(travelPlan.spots, date);
-          const daySpots = getSpotsForDate(travelPlan.spots, date);
+          const daySpots = getSpotsForDate(travelPlan.spots, date).filter(
+            (s) => s.category !== 'hotel'
+          );
           if (hotels.length === 0 && daySpots.length === 0) return null;
 
           return (
-            <section key={date} className="print-section" style={{ breakInside: 'avoid' }}>
-              <h2 className="print-heading" style={{ borderBottom: '1px solid #d4d8df', paddingBottom: '4px' }}>
+            <section
+              key={date}
+              className="print-section"
+              data-pdf-block=""
+              style={{ breakInside: 'avoid' }}
+            >
+              <h2
+                className="print-heading"
+                style={{ borderBottom: '1px solid #d4d8df', paddingBottom: '4px' }}
+              >
                 Day {idx + 1} · {date}
               </h2>
 
@@ -72,6 +82,7 @@ export const PrintableTravelPlan: React.FC<PrintableTravelPlanProps> = ({
                 return (
                   <div
                     key={`${date}-${hotel.id}`}
+                    data-pdf-block=""
                     style={{
                       background: '#f3f4f6',
                       border: '1px solid #d1d5db',
@@ -118,6 +129,7 @@ export const PrintableTravelPlan: React.FC<PrintableTravelPlanProps> = ({
                 return (
                   <div
                     key={spot.id}
+                    data-pdf-block=""
                     style={{
                       borderBottom: '1px solid #e5e7eb',
                       padding: '8px 4px',
