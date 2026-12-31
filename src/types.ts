@@ -42,6 +42,43 @@ export interface PaymentRoute {
   amount?: number; // Optional fixed amount in default trip currency
 }
 
+export type TravelCategory =
+  | 'hotel'
+  | 'food'
+  | 'travel'
+  | 'visit'
+  | 'shopping'
+  | 'other';
+
+export interface TravelSpot {
+  id: string;
+  title: string;
+  category: TravelCategory;
+  date: string; // YYYY-MM-DD (for hotels, matches checkInDate)
+  time?: string; // HH:mm (24h, local to location timeZone)
+  endTime?: string; // Optional HH:mm
+  checkInDate?: string; // YYYY-MM-DD (hotel/hostel)
+  checkInTime?: string; // HH:mm
+  checkOutDate?: string; // YYYY-MM-DD (hotel/hostel)
+  checkOutTime?: string; // HH:mm
+  location: string; // Place name / short label
+  address?: string;
+  phone?: string;
+  lat?: number;
+  lng?: number;
+  timeZone?: string; // IANA timezone, e.g. 'Asia/Tokyo'
+  notes?: string;
+  linkedExpenseIds?: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TravelPlan {
+  startDate?: string; // YYYY-MM-DD
+  endDate?: string; // YYYY-MM-DD
+  spots: TravelSpot[];
+}
+
 export interface TripData {
   version: 1;
   tripName: string;
@@ -49,6 +86,7 @@ export interface TripData {
   participants: Participant[];
   expenses: Expense[];
   paymentRoutes?: PaymentRoute[];
+  travelPlan?: TravelPlan;
   updatedAt: string;
 }
 
@@ -57,6 +95,7 @@ export interface EncryptedPayload {
   iv: string;
   ciphertext: string;
   iterations?: number;
+  travelPlanEnabled?: boolean;
 }
 
 export type SyncStatus = 'idle' | 'syncing' | 'saved' | 'error';
