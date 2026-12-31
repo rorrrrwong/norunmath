@@ -981,24 +981,27 @@ button {
 
 /* Main Workspace Tab Bar */
 .main-tabs {
-  display: grid;
+  display: inline-grid;
   grid-template-columns: 1fr 1fr;
-  gap: 6px;
+  gap: 4px;
+  width: fit-content;
+  max-width: 100%;
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-  padding: 5px;
+  padding: 4px;
   margin-bottom: 18px;
 }
 
 .main-tab-btn {
   border: none;
   background: transparent;
-  padding: 9px 14px;
+  padding: 7px 16px;
   border-radius: var(--radius-sm);
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   font-weight: 700;
   color: var(--text-secondary);
+  white-space: nowrap;
   cursor: pointer;
   transition: background 0.15s ease, color 0.15s ease;
 }
@@ -1443,4 +1446,225 @@ button {
   min-width: 22px;
   text-align: center;
 }
+
+/* Unified Popup Date Range Picker */
+.drp-wrapper {
+  position: relative;
+  display: inline-block;
+}
+
+.drp-input-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  background: var(--bg-surface);
+}
+
+.drp-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(20, 24, 31, 0.35);
+  z-index: 80;
+}
+
+.drp-popover {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(320px, calc(100vw - 28px));
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  padding: 14px;
+  z-index: 81;
+}
+
+.drp-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.drp-month-label {
+  font-weight: 700;
+  font-size: 0.94rem;
+  color: var(--text-primary);
+}
+
+.drp-nav-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.drp-nav-btn:hover {
+  border-color: var(--border-strong);
+}
+
+.drp-hint {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  text-align: center;
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+.drp-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  text-align: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+.drp-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  row-gap: 2px;
+}
+
+.drp-day {
+  height: 36px;
+  border: none;
+  background: transparent;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  cursor: pointer;
+  border-radius: 6px;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.drp-day:hover {
+  background: var(--bg-subtle);
+}
+
+.drp-day.is-outside {
+  color: var(--text-muted);
+  opacity: 0.45;
+}
+
+.drp-day.is-today {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.drp-day.is-in-range {
+  background: rgba(37, 99, 235, 0.12);
+  border-radius: 0;
+}
+
+.drp-day.is-selected {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.drp-day.is-range-start {
+  border-radius: 6px 0 0 6px;
+}
+
+.drp-day.is-range-end {
+  border-radius: 0 6px 6px 0;
+}
+
+.drp-day.is-range-start.is-range-end {
+  border-radius: 6px;
+}
+
+.drp-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* Multi-select Category Filter Chips */
+.cat-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.cat-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-canvas);
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cat-filter-chip.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+/* Inline Directions Picker Actions */
+.spot-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.spot-card-actions-left,
+.spot-card-actions-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.route-selected-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.is-route-origin {
+  border-color: var(--accent) !important;
+}
+
+.is-route-dest-card {
+  border-color: var(--positive) !important;
+}
+
+.is-route-dest {
+  background: var(--positive) !important;
+  border-color: var(--positive) !important;
+  color: #ffffff !important;
+}
+
 
