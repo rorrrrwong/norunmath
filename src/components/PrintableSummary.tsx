@@ -26,7 +26,7 @@ export const PrintableSummary: React.FC<PrintableSummaryProps> = ({
 
   return (
     <div ref={summaryRef} className="pdf-export-sheet" aria-hidden="true">
-      <div className="print-header">
+      <div className="print-header" data-pdf-block="">
         <div>
           <h1 style={{ margin: 0, fontSize: '1.5rem' }}>{tripData.tripName}</h1>
           <div style={{ fontSize: '0.85rem', color: '#525b68', marginTop: '4px' }}>
@@ -44,7 +44,7 @@ export const PrintableSummary: React.FC<PrintableSummaryProps> = ({
         </div>
       </div>
 
-      <section className="print-section">
+      <section className="print-section" data-pdf-block="">
         <h2 className="print-heading">Participant Balances</h2>
         <table className="balance-table">
           <thead>
@@ -74,7 +74,7 @@ export const PrintableSummary: React.FC<PrintableSummaryProps> = ({
         </table>
       </section>
 
-      <section className="print-section">
+      <section className="print-section" data-pdf-block="">
         <h2 className="print-heading">Who Owes Whom (Settlement Plan)</h2>
         {summary.settlements.length === 0 ? (
           <p style={{ fontSize: '0.9rem', color: '#525b68' }}>
@@ -88,7 +88,7 @@ export const PrintableSummary: React.FC<PrintableSummaryProps> = ({
         )}
       </section>
 
-      <section className="print-section">
+      <section className="print-section" data-pdf-block="">
         <h2 className="print-heading">
           Expense Ledger ({sortedExpenses.length} items)
         </h2>
