@@ -4,10 +4,13 @@ import {
   buildGoogleMapsDirectionsUrl,
   buildGoogleMapsSearchUrl,
   getDateRangeList,
+  getEndingHotelsForDate,
   getHotelBadgeForDate,
   getHotelsForDate,
   getSpotsForDate,
+  getStartingHotelsForDate,
   isDateOutsideTripRange,
+  isShortGoogleMapsUrl,
   isSpotPast,
   parseGoogleMapsUrl,
   sortSpots,
@@ -40,7 +43,7 @@ describe('travel helpers', () => {
     expect(isDateOutsideTripRange('2026-12-31', undefined, undefined)).toBe(false);
   });
 
-  it('supports multiple overlapping hotels on the same day with contextual badges', () => {
+  it('places hotels in Starting (previous night), regular itinerary (check-in day), and Ending (overnight)', () => {
     const hotelA = makeSpot({
       id: 'h1',
       title: 'Hotel A',
@@ -57,15 +60,45 @@ describe('travel helpers', () => {
       category: 'hotel',
       date: '2026-12-31',
       checkInDate: '2026-12-31',
-      checkInTime: '15:00',
+      checkInTime: '14:00',
       checkOutDate: '2027-01-02',
       checkOutTime: '10:00',
     });
+    const lunch = makeSpot({
+      id: 'l1',
+      title: 'Lunch',
+      category: 'food',
+      date: '2026-12-31',
+      time: '12:00',
+    });
+    const dinner = makeSpot({
+      id: 'd1',
+      title: 'Dinner',
+      category: 'food',
+      date: '2026-12-31',
+      time: '18:00',
+    });
 
-    const hotelsDec31 = getHotelsForDate([hotelB, hotelA], '2026-12-31');
-    expect(hotelsDec31.map((h) => h.id)).toEqual(['h1', 'h2']);
+    // Check-out / switch day (Dec 31):
+    // Starting = Hotel A (stayed Dec 30 night)
+    expect(getStartingHotelsForDate([hotelB, hotelA], '2026-12-31').map((h) => h.id)).toEqual(['h1']);
+    // Regular itinerary = Lunch (12:00) -> Hotel B check-in (14:00) -> Dinner (18:00)
+    expect(getSpotsForDate([hotelA, hotelB, lunch, dinner], '2026-12-31').map((s) => s.id)).toEqual([
+      'l1',
+      'h2',
+      'd1',
+    ]);
+    // Ending = Hotel B (staying Dec 31 night)
+    expect(getEndingHotelsForDate([hotelB, hotelA], '2026-12-31').map((h) => h.id)).toEqual(['h2']);
+
+    // Middle night (Dec 30): Hotel A is both Starting and Ending
+    expect(getStartingHotelsForDate([hotelA], '2026-12-30').map((h) => h.id)).toEqual(['h1']);
+    expect(getEndingHotelsForDate([hotelA], '2026-12-30').map((h) => h.id)).toEqual(['h1']);
+
+    // Combined coverage helper still works for PDF
+    expect(getHotelsForDate([hotelB, hotelA], '2026-12-31').map((h) => h.id)).toEqual(['h1', 'h2']);
     expect(getHotelBadgeForDate(hotelA, '2026-12-31')).toEqual(['Check-out 11:00']);
-    expect(getHotelBadgeForDate(hotelB, '2026-12-31')).toEqual(['Check-in 15:00']);
+    expect(getHotelBadgeForDate(hotelB, '2026-12-31')).toEqual(['Check-in 14:00']);
     expect(getHotelBadgeForDate(hotelA, '2026-12-30')).toEqual(['Staying']);
   });
 
@@ -83,7 +116,6 @@ describe('travel helpers', () => {
   });
 
   it('evaluates past events according to each location timezone', () => {
-    // 2026-12-31 12:00 UTC => 21:00 JST (Tokyo), 04:00 PST (LA)
     const nowUtc = Date.parse('2026-12-31T12:00:00Z');
     const tokyoSpot = makeSpot({
       date: '2026-12-31',
@@ -100,12 +132,16 @@ describe('travel helpers', () => {
     expect(isSpotPast(laSpot, nowUtc)).toBe(false);
   });
 
-  it('builds Google Maps search & directions URLs and parses pasted links', () => {
+  it('builds Google Maps search & transit directions URLs, detects short URLs, and parses pasted links', () => {
     const a = makeSpot({ title: 'Hotel', location: 'Shinjuku', lat: 35.69, lng: 139.7 });
     const b = makeSpot({ title: 'Tower', location: 'Tokyo Tower', address: 'Minato' });
 
     expect(buildGoogleMapsSearchUrl(b)).toContain('google.com/maps/search/');
-    expect(buildGoogleMapsDirectionsUrl(a, b, 'walking')).toContain('travelmode=walking');
+    expect(buildGoogleMapsDirectionsUrl(a, b)).toContain('travelmode=transit');
+
+    expect(isShortGoogleMapsUrl('https://maps.app.goo.gl/QG5Lmtw9x9xVP1RGA')).toBe(true);
+    expect(isShortGoogleMapsUrl('https://goo.gl/maps/abc123')).toBe(true);
+    expect(isShortGoogleMapsUrl('https://www.google.com/maps/place/Tokyo')).toBe(false);
 
     const parsed = parseGoogleMapsUrl(
       'https://www.google.com/maps/place/Tokyo+Tower/@35.6585805,139.7454329,17z/data=!3d35.6585805!4d139.7454329'
