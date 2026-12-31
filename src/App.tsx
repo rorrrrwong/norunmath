@@ -429,12 +429,31 @@ const TripWorkspace: React.FC<{ initialTripName: string }> = ({ initialTripName 
     enqueueSave(nextTrip);
   }
 
-  function handleSaveExpense(expense: Expense) {
+  function handleSaveExpense(expense: Expense, linkedSpotIds?: string[]) {
     if (!tripData) return;
     const exists = tripData.expenses.some((e) => e.id === expense.id);
     const nextExpenses = exists
       ? tripData.expenses.map((e) => (e.id === expense.id ? expense : e))
       : [...tripData.expenses, expense];
+
+    let nextTravelPlan = tripData.travelPlan;
+    if (linkedSpotIds && tripData.travelPlan) {
+      const selectedSet = new Set(linkedSpotIds);
+      const nextSpots = tripData.travelPlan.spots.map((spot) => {
+        const currentIds = spot.linkedExpenseIds ?? [];
+        const hasExp = currentIds.includes(expense.id);
+        const shouldHave = selectedSet.has(spot.id);
+        if (hasExp === shouldHave) return spot;
+        const updatedIds = shouldHave
+          ? [...currentIds, expense.id]
+          : currentIds.filter((id) => id !== expense.id);
+        return {
+          ...spot,
+          linkedExpenseIds: updatedIds.length > 0 ? updatedIds : undefined,
+        };
+      });
+      nextTravelPlan = { ...tripData.travelPlan, spots: nextSpots };
+    }
 
     setShowExpenseModal(false);
     setEditingExpense(null);
@@ -442,15 +461,31 @@ const TripWorkspace: React.FC<{ initialTripName: string }> = ({ initialTripName 
     enqueueSave({
       ...tripData,
       expenses: nextExpenses,
+      travelPlan: nextTravelPlan,
       updatedAt: new Date().toISOString(),
     });
   }
 
   function handleDeleteExpense(expenseId: string) {
     if (!tripData) return;
+    const nextTravelPlan = tripData.travelPlan
+      ? {
+          ...tripData.travelPlan,
+          spots: tripData.travelPlan.spots.map((spot) => {
+            if (!spot.linkedExpenseIds?.includes(expenseId)) return spot;
+            const filtered = spot.linkedExpenseIds.filter((id) => id !== expenseId);
+            return {
+              ...spot,
+              linkedExpenseIds: filtered.length > 0 ? filtered : undefined,
+            };
+          }),
+        }
+      : undefined;
+
     enqueueSave({
       ...tripData,
       expenses: tripData.expenses.filter((e) => e.id !== expenseId),
+      travelPlan: nextTravelPlan,
       updatedAt: new Date().toISOString(),
     });
   }
@@ -561,28 +596,30 @@ const TripWorkspace: React.FC<{ initialTripName: string }> = ({ initialTripName 
         />
 
         {travelPlanEnabled && (
-          <nav className="main-tabs" role="tablist" aria-label="Workspace view">
-            <button
-              id="tab-expenses"
-              type="button"
-              role="tab"
-              aria-selected={effectiveTab === 'expenses'}
-              className={`main-tab-btn ${effectiveTab === 'expenses' ? 'active' : ''}`}
-              onClick={() => setActiveTab('expenses')}
-            >
-              Expenses ({tripData.expenses.length})
-            </button>
-            <button
-              id="tab-travel"
-              type="button"
-              role="tab"
-              aria-selected={effectiveTab === 'travel'}
-              className={`main-tab-btn ${effectiveTab === 'travel' ? 'active' : ''}`}
-              onClick={() => setActiveTab('travel')}
-            >
-              Itinerary ({travelPlan.spots.length})
-            </button>
-          </nav>
+          <div className="main-tabs-wrap">
+            <nav className="main-tabs" role="tablist" aria-label="Workspace view">
+              <button
+                id="tab-expenses"
+                type="button"
+                role="tab"
+                aria-selected={effectiveTab === 'expenses'}
+                className={`main-tab-btn ${effectiveTab === 'expenses' ? 'active' : ''}`}
+                onClick={() => setActiveTab('expenses')}
+              >
+                Expenses ({tripData.expenses.length})
+              </button>
+              <button
+                id="tab-travel"
+                type="button"
+                role="tab"
+                aria-selected={effectiveTab === 'travel'}
+                className={`main-tab-btn ${effectiveTab === 'travel' ? 'active' : ''}`}
+                onClick={() => setActiveTab('travel')}
+              >
+                Itinerary ({travelPlan.spots.length})
+              </button>
+            </nav>
+          </div>
         )}
 
         {noticeBanner && (
@@ -656,6 +693,12 @@ const TripWorkspace: React.FC<{ initialTripName: string }> = ({ initialTripName 
             participants={tripData.participants}
             defaultCurrency={tripData.defaultCurrency}
             initialExpense={editingExpense}
+            travelSpots={travelPlanEnabled ? travelPlan.spots : undefined}
+            initialLinkedSpotIds={
+              editingExpense
+                ? (linkedSpotsByExpenseId.get(editingExpense.id) ?? []).map((s) => s.id)
+                : []
+            }
             onSave={handleSaveExpense}
             onCancel={() => {
               setShowExpenseModal(false);
