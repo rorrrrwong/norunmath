@@ -3,6 +3,7 @@ import { COMMON_CURRENCIES } from '../lib/fx';
 import { deriveTripId, decryptTripPayload } from '../lib/crypto';
 import { fetchEncryptedTrip } from '../lib/db';
 import type { TripData } from '../types';
+import { DateRangePicker } from './DateRangePicker';
 
 interface TripAccessProps {
   initialTripName: string;
@@ -26,6 +27,8 @@ export const TripAccess: React.FC<TripAccessProps> = ({
   const [showPassword, setShowPassword] = useState(false);
   const [defaultCurrency, setDefaultCurrency] = useState('HKD');
   const [participantsText, setParticipantsText] = useState('');
+  const [startDate, setStartDate] = useState<string | undefined>(undefined);
+  const [endDate, setEndDate] = useState<string | undefined>(undefined);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -50,7 +53,9 @@ export const TripAccess: React.FC<TripAccessProps> = ({
       if (mode === 'join') {
         const encrypted = await fetchEncryptedTrip(tripId);
         if (!encrypted) {
-          setError('Incorrect trip name or password.');
+          setError(
+            'Trip not found in database. Check the Trip Name or switch to "Create New Trip".'
+          );
           return;
         }
         const tripData = await decryptTripPayload(encrypted, password);
@@ -97,6 +102,10 @@ export const TripAccess: React.FC<TripAccessProps> = ({
             name,
           })),
           expenses: [],
+          travelPlan:
+            startDate || endDate
+              ? { startDate, endDate, spots: [] }
+              : undefined,
           updatedAt: now,
         };
 
@@ -110,11 +119,7 @@ export const TripAccess: React.FC<TripAccessProps> = ({
         });
       }
     } catch (err) {
-      if (mode === 'join') {
-        setError('Incorrect trip name or password.');
-      } else {
-        setError(err instanceof Error ? err.message : 'Unable to access trip.');
-      }
+      setError(err instanceof Error ? err.message : 'Unable to access trip.');
     } finally {
       setLoading(false);
     }
@@ -241,6 +246,24 @@ export const TripAccess: React.FC<TripAccessProps> = ({
                   autoComplete="off"
                   value={participantsText}
                   onChange={(e) => setParticipantsText(e.target.value)}
+                />
+              </div>
+
+              <div className="field">
+                <span className="field-label">Trip Dates (Optional)</span>
+                <DateRangePicker
+                  triggerId="btn-create-trip-dates"
+                  triggerClassName="input mono drp-input-trigger"
+                  startDate={startDate}
+                  endDate={endDate}
+                  placeholder="Select trip date range"
+                  startLabel="start"
+                  endLabel="end"
+                  allowClear
+                  onChange={(nextStart, nextEnd) => {
+                    setStartDate(nextStart);
+                    setEndDate(nextEnd);
+                  }}
                 />
               </div>
             </>
