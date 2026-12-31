@@ -12,6 +12,7 @@ interface TripAccessProps {
     password: string;
     isNew: boolean;
     travelPlanEnabled?: boolean;
+    createdAt?: string;
   }) => void;
 }
 
@@ -61,6 +62,7 @@ export const TripAccess: React.FC<TripAccessProps> = ({
           password,
           isNew: false,
           travelPlanEnabled: encrypted.travelPlanEnabled === true,
+          createdAt: encrypted.createdAt,
         });
       } else {
         if (password.length < 6) {
@@ -106,6 +108,7 @@ export const TripAccess: React.FC<TripAccessProps> = ({
           password,
           isNew: true,
           travelPlanEnabled: false,
+          createdAt: now,
         });
       }
     } catch (err) {
