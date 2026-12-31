@@ -870,6 +870,11 @@ button {
 }
 
 @media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
   body {
     background: #ffffff;
     color: #14181f;
@@ -882,8 +887,13 @@ button {
   .pdf-export-sheet {
     position: static !important;
     width: auto !important;
-    padding: 8px 0 !important;
+    padding: 0 !important;
     z-index: auto !important;
+  }
+
+  [data-pdf-block] {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   .print-header {
@@ -898,7 +908,6 @@ button {
 
   .print-section {
     margin-bottom: 22px;
-    break-inside: avoid;
   }
 
   .print-heading {
