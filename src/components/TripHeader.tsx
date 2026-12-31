@@ -83,7 +83,7 @@ export const TripHeader: React.FC<TripHeaderProps> = ({
 
         {createdAt && (
           <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '2px' }}>
-            Created <span className="mono">{createdAt.slice(0, 10)}</span>
+            Created on <span className="mono">{createdAt.slice(0, 10)}</span>
           </div>
         )}
 
