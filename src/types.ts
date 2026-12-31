@@ -61,12 +61,20 @@ export interface TravelSpot {
   checkInTime?: string; // HH:mm
   checkOutDate?: string; // YYYY-MM-DD (hotel/hostel)
   checkOutTime?: string; // HH:mm
-  location: string; // Place name / short label
+  location: string; // Place name / short label (Start location for 'travel')
   address?: string;
   phone?: string;
   lat?: number;
   lng?: number;
   timeZone?: string; // IANA timezone, e.g. 'Asia/Tokyo'
+  // Optional arrival / end leg for category === 'travel'
+  endDate?: string; // YYYY-MM-DD (defaults to `date` when unset)
+  endLocation?: string;
+  endAddress?: string;
+  endPhone?: string;
+  endLat?: number;
+  endLng?: number;
+  endTimeZone?: string;
   notes?: string;
   linkedExpenseIds?: string[];
   createdAt: string;
