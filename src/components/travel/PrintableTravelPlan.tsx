@@ -2,10 +2,10 @@ import React from 'react';
 import { convertToDefaultCents, formatMoney } from '../../lib/finance';
 import {
   CATEGORY_META,
+  expandEntriesForDate,
   getDateRangeList,
   getHotelBadgeForDate,
   getHotelsForDate,
-  getSpotsForDate,
   getTimeZoneShortLabel,
 } from '../../lib/travel';
 import type { Expense, TravelPlan } from '../../types';
@@ -40,8 +40,8 @@ export const PrintableTravelPlan: React.FC<PrintableTravelPlanProps> = ({
           <div style={{ fontSize: '0.88rem', color: '#525b68', marginTop: '4px' }}>
             {travelPlan.startDate || travelPlan.endDate
               ? `${travelPlan.startDate || '—'} → ${travelPlan.endDate || '—'}`
-              : 'All Saved Travel Spots'}{' '}
-            · {travelPlan.spots.length} spots
+              : 'All Saved Plans'}{' '}
+            · {travelPlan.spots.length} plans
           </div>
         </div>
         <div style={{ textAlign: 'right', fontSize: '0.8rem', color: '#525b68' }}>
@@ -52,15 +52,15 @@ export const PrintableTravelPlan: React.FC<PrintableTravelPlanProps> = ({
 
       {dates.length === 0 ? (
         <div style={{ fontSize: '0.9rem', color: '#525b68' }}>
-          No travel spots saved yet.
+          No itinerary plans saved yet.
         </div>
       ) : (
         dates.map((date, idx) => {
           const hotels = getHotelsForDate(travelPlan.spots, date);
-          const daySpots = getSpotsForDate(travelPlan.spots, date).filter(
-            (s) => s.category !== 'hotel'
+          const dayEntries = expandEntriesForDate(travelPlan.spots, date).filter(
+            (e) => e.sourceSpot.category !== 'hotel'
           );
-          if (hotels.length === 0 && daySpots.length === 0) return null;
+          if (hotels.length === 0 && dayEntries.length === 0) return null;
 
           return (
             <section
@@ -108,7 +108,14 @@ export const PrintableTravelPlan: React.FC<PrintableTravelPlanProps> = ({
                       </div>
                     )}
                     {hotel.notes && (
-                      <div style={{ color: '#525b68', fontSize: '0.8rem', marginTop: '3px', whiteSpace: 'pre-wrap' }}>
+                      <div
+                        style={{
+                          color: '#525b68',
+                          fontSize: '0.8rem',
+                          marginTop: '3px',
+                          whiteSpace: 'pre-wrap',
+                        }}
+                      >
                         Notes: {hotel.notes}
                       </div>
                     )}
@@ -116,19 +123,29 @@ export const PrintableTravelPlan: React.FC<PrintableTravelPlanProps> = ({
                 );
               })}
 
-              {daySpots.map((spot) => {
+              {dayEntries.map((entry) => {
+                const spot = entry.sourceSpot;
                 const meta = CATEGORY_META[spot.category];
-                const tz = getTimeZoneShortLabel(spot.timeZone);
-                const timeText = spot.time
-                  ? `${spot.time}${spot.endTime ? `–${spot.endTime}` : ''}${tz ? ` ${tz}` : ''}`
+                const tz = getTimeZoneShortLabel(entry.displayTimeZone);
+                const timeText = entry.displayTime
+                  ? `${entry.displayTime}${
+                      !entry.hasBothLegs && entry.displayEndTime
+                        ? `–${entry.displayEndTime}`
+                        : ''
+                    }${tz ? ` ${tz}` : ''}`
                   : tz || 'Anytime';
-                const linked = (spot.linkedExpenseIds ?? [])
-                  .map((id) => expenseById.get(id))
-                  .filter((e): e is Expense => Boolean(e));
+                const legBadge =
+                  entry.leg === 'start' ? 'Depart' : entry.leg === 'end' ? 'Arrive' : null;
+                const showLinkedExpenses = !entry.hasBothLegs || entry.leg === 'start';
+                const linked = showLinkedExpenses
+                  ? (spot.linkedExpenseIds ?? [])
+                      .map((id) => expenseById.get(id))
+                      .filter((e): e is Expense => Boolean(e))
+                  : [];
 
                 return (
                   <div
-                    key={spot.id}
+                    key={entry.entryKey}
                     data-pdf-block=""
                     style={{
                       borderBottom: '1px solid #e5e7eb',
@@ -147,7 +164,8 @@ export const PrintableTravelPlan: React.FC<PrintableTravelPlanProps> = ({
                             fontWeight: 600,
                           }}
                         >
-                          [{meta.shortLabel}]
+                          [{meta.shortLabel}
+                          {legBadge ? ` · ${legBadge}` : ''}]
                         </span>
                       </div>
                       <div style={{ fontFamily: 'monospace', fontSize: '0.8rem', color: '#374151' }}>
@@ -155,16 +173,23 @@ export const PrintableTravelPlan: React.FC<PrintableTravelPlanProps> = ({
                       </div>
                     </div>
                     <div style={{ color: '#374151', marginTop: '2px' }}>
-                      {spot.location}
-                      {spot.address ? ` — ${spot.address}` : ''}
+                      {entry.displayLocation}
+                      {entry.displayAddress ? ` — ${entry.displayAddress}` : ''}
                     </div>
-                    {spot.phone && (
+                    {entry.displayPhone && (
                       <div style={{ color: '#374151', fontSize: '0.8rem' }}>
-                        Phone: {spot.phone}
+                        Phone: {entry.displayPhone}
                       </div>
                     )}
-                    {spot.notes && (
-                      <div style={{ color: '#525b68', fontSize: '0.8rem', marginTop: '3px', whiteSpace: 'pre-wrap' }}>
+                    {spot.notes && (!entry.hasBothLegs || entry.leg === 'start') && (
+                      <div
+                        style={{
+                          color: '#525b68',
+                          fontSize: '0.8rem',
+                          marginTop: '3px',
+                          whiteSpace: 'pre-wrap',
+                        }}
+                      >
                         {spot.notes}
                       </div>
                     )}
