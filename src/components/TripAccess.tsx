@@ -11,6 +11,7 @@ interface TripAccessProps {
     tripData: TripData;
     password: string;
     isNew: boolean;
+    travelPlanEnabled?: boolean;
   }) => void;
 }
 
@@ -54,7 +55,13 @@ export const TripAccess: React.FC<TripAccessProps> = ({
           return;
         }
         const tripData = await decryptTripPayload(encrypted, password);
-        onTripLoaded({ tripId, tripData, password, isNew: false });
+        onTripLoaded({
+          tripId,
+          tripData,
+          password,
+          isNew: false,
+          travelPlanEnabled: encrypted.travelPlanEnabled === true,
+        });
       } else {
         if (password.length < 6) {
           setError('Please choose a Trip Password with at least 6 characters.');
@@ -93,7 +100,13 @@ export const TripAccess: React.FC<TripAccessProps> = ({
           updatedAt: now,
         };
 
-        onTripLoaded({ tripId, tripData, password, isNew: true });
+        onTripLoaded({
+          tripId,
+          tripData,
+          password,
+          isNew: true,
+          travelPlanEnabled: false,
+        });
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to access trip.');
