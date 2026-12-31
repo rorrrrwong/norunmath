@@ -50,9 +50,7 @@ export const TripAccess: React.FC<TripAccessProps> = ({
       if (mode === 'join') {
         const encrypted = await fetchEncryptedTrip(tripId);
         if (!encrypted) {
-          setError(
-            'Trip not found in database. Check the Trip Name or switch to "Create New Trip".'
-          );
+          setError('Incorrect trip name or password.');
           return;
         }
         const tripData = await decryptTripPayload(encrypted, password);
@@ -112,7 +110,11 @@ export const TripAccess: React.FC<TripAccessProps> = ({
         });
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to access trip.');
+      if (mode === 'join') {
+        setError('Incorrect trip name or password.');
+      } else {
+        setError(err instanceof Error ? err.message : 'Unable to access trip.');
+      }
     } finally {
       setLoading(false);
     }
