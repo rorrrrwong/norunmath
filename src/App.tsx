@@ -54,6 +54,7 @@ const TripWorkspace: React.FC<{ initialTripName: string }> = ({ initialTripName 
   const [tripId, setTripId] = useState<string | null>(null);
   const [password, setPassword] = useState<string | null>(null);
   const [tripData, setTripData] = useState<TripData | null>(null);
+  const [tripCreatedAt, setTripCreatedAt] = useState<string | undefined>(undefined);
   const [travelPlanEnabled, setTravelPlanEnabled] = useState(false);
 
   const [activeTab, setActiveTab] = useState<'expenses' | 'travel'>('expenses');
@@ -151,6 +152,9 @@ const TripWorkspace: React.FC<{ initialTripName: string }> = ({ initialTripName 
       async (remotePayload) => {
         // Always sync the unencrypted admin feature toggle live
         setTravelPlanEnabled(remotePayload.travelPlanEnabled === true);
+        if (remotePayload.createdAt) {
+          setTripCreatedAt(remotePayload.createdAt);
+        }
 
         if (remotePayload.ciphertext === lastSavedCiphertextRef.current) {
           return;
@@ -183,11 +187,13 @@ const TripWorkspace: React.FC<{ initialTripName: string }> = ({ initialTripName 
     password: string;
     isNew: boolean;
     travelPlanEnabled?: boolean;
+    createdAt?: string;
   }) {
     lastSavedCiphertextRef.current = null;
     setTripId(params.tripId);
     setPassword(params.password);
     setTripData(params.tripData);
+    setTripCreatedAt(params.createdAt);
     setTravelPlanEnabled(params.travelPlanEnabled === true);
     setActiveTab('expenses'); // Always default to Expenses
     setNoticeBanner(null);
@@ -211,6 +217,7 @@ const TripWorkspace: React.FC<{ initialTripName: string }> = ({ initialTripName 
     setTripId(null);
     setPassword(null);
     setTripData(null);
+    setTripCreatedAt(undefined);
     setTravelPlanEnabled(false);
     setActiveTab('expenses');
     setHighlightedExpenseId(null);
@@ -231,6 +238,9 @@ const TripWorkspace: React.FC<{ initialTripName: string }> = ({ initialTripName 
         return;
       }
       setTravelPlanEnabled(encrypted.travelPlanEnabled === true);
+      if (encrypted.createdAt) {
+        setTripCreatedAt(encrypted.createdAt);
+      }
       const decrypted = await decryptTripPayload(encrypted, password);
       lastSavedCiphertextRef.current = encrypted.ciphertext;
       setTripData(decrypted);
@@ -535,6 +545,7 @@ const TripWorkspace: React.FC<{ initialTripName: string }> = ({ initialTripName 
           syncMessage={syncMessage}
           isRefreshing={isRefreshing}
           isExportingPdf={isExportingPdf}
+          createdAt={tripCreatedAt}
           startDate={travelPlan.startDate}
           endDate={travelPlan.endDate}
           pdfTitle={
