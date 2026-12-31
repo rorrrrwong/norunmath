@@ -97,8 +97,8 @@ describe('travel helpers', () => {
 
     // Combined coverage helper still works for PDF
     expect(getHotelsForDate([hotelB, hotelA], '2026-12-31').map((h) => h.id)).toEqual(['h1', 'h2']);
-    expect(getHotelBadgeForDate(hotelA, '2026-12-31')).toEqual(['Check-out 11:00']);
-    expect(getHotelBadgeForDate(hotelB, '2026-12-31')).toEqual(['Check-in 14:00']);
+    expect(getHotelBadgeForDate(hotelA, '2026-12-31')).toEqual(['Check-out at 11:00']);
+    expect(getHotelBadgeForDate(hotelB, '2026-12-31')).toEqual(['Check-in at 14:00']);
     expect(getHotelBadgeForDate(hotelA, '2026-12-30')).toEqual(['Staying']);
   });
 
