@@ -74,11 +74,12 @@ service cloud.firestore {
     }
 
     function isValidAnalyticsWrite() {
-      return request.resource.data.keys().hasOnly(['reads', 'writes', 'tripsCreated', 'updatedAt'])
+      return request.resource.data.keys().hasOnly(['reads', 'writes', 'tripsCreated', 'cfExpands', 'updatedAt'])
         && request.resource.data.updatedAt is string
         && isValidCounterIncrement('reads')
         && isValidCounterIncrement('writes')
-        && isValidCounterIncrement('tripsCreated');
+        && isValidCounterIncrement('tripsCreated')
+        && isValidCounterIncrement('cfExpands');
     }
 
     match /trips/{tripId} {
