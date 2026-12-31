@@ -7,15 +7,15 @@ import {
   formatShortDate,
   formatWeekdayShort,
   getDateRangeList,
+  getEndingHotelsForDate,
   getHotelBadgeForDate,
-  getHotelsForDate,
   getSpotPrimaryDate,
   getSpotsForDate,
+  getStartingHotelsForDate,
   getTimeZoneShortLabel,
   isSpotPast,
   sortSpots,
   TRAVEL_CATEGORIES,
-  type TravelMode,
 } from '../../lib/travel';
 import type { Expense, TravelCategory, TravelPlan, TravelSpot } from '../../types';
 import { TravelMap, type MapScope } from './TravelMap';
@@ -43,7 +43,8 @@ export const TravelPlanner: React.FC<TravelPlannerProps> = ({
   onDeleteSpot,
 }) => {
   const [sortBy, setSortBy] = useState<'date' | 'category'>('date');
-  const [categoryFilter, setCategoryFilter] = useState<TravelCategory | 'all'>('all');
+  // Empty array = show all categories
+  const [selectedCategories, setSelectedCategories] = useState<TravelCategory[]>([]);
   const [hidePast, setHidePast] = useState(false);
   const [mapScope, setMapScope] = useState<MapScope>('date');
   const [selectedSpotId, setSelectedSpotId] = useState<string | null>(null);
@@ -51,10 +52,11 @@ export const TravelPlanner: React.FC<TravelPlannerProps> = ({
   const [showSpotModal, setShowSpotModal] = useState(false);
   const [editingSpot, setEditingSpot] = useState<TravelSpot | null>(null);
 
-  const [showDirections, setShowDirections] = useState(false);
-  const [dirFromId, setDirFromId] = useState<string>('');
-  const [dirToId, setDirToId] = useState<string>('');
-  const [dirMode, setDirMode] = useState<TravelMode>('transit');
+  // Inline card-based directions picking state (default travelmode=transit)
+  const [dirFromId, setDirFromId] = useState<string | null>(null);
+  const [dirToId, setDirToId] = useState<string | null>(null);
+  const isPickingRoute = dirFromId !== null;
+  const hasCompleteRoute = dirFromId !== null && dirToId !== null;
 
   // Tick every 60s so past events grey out automatically as time moves
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -89,6 +91,17 @@ export const TravelPlanner: React.FC<TravelPlannerProps> = ({
     }
   }, [dates, selectedDate, todayIso]);
 
+  // Clear picking state if either picked spot was deleted
+  useEffect(() => {
+    if (dirFromId && !travelPlan.spots.some((s) => s.id === dirFromId)) {
+      setDirFromId(null);
+      setDirToId(null);
+    }
+    if (dirToId && !travelPlan.spots.some((s) => s.id === dirToId)) {
+      setDirToId(null);
+    }
+  }, [travelPlan.spots, dirFromId, dirToId]);
+
   // Jump to highlighted spot when navigating from an Expense card
   useEffect(() => {
     if (!highlightedSpotId) return;
@@ -101,8 +114,10 @@ export const TravelPlanner: React.FC<TravelPlannerProps> = ({
     } else {
       setSelectedDate('all');
     }
-    setCategoryFilter('all');
+    setSelectedCategories([]);
     setHidePast(false);
+    setDirFromId(null);
+    setDirToId(null);
     setSelectedSpotId(spot.id);
 
     const timer = window.setTimeout(() => {
@@ -122,63 +137,102 @@ export const TravelPlanner: React.FC<TravelPlannerProps> = ({
     [expenses]
   );
 
-  const hotelsForSelectedDate = useMemo(() => {
+  function matchesCategory(spot: TravelSpot): boolean {
+    if (selectedCategories.length === 0) return true;
+    return selectedCategories.includes(spot.category);
+  }
+
+  function toggleCategory(cat: TravelCategory) {
+    setSelectedCategories((prev) =>
+      prev.includes(cat) ? prev.filter((c) => c !== cat) : [...prev, cat]
+    );
+  }
+
+  const startingHotelsForDate = useMemo(() => {
     if (selectedDate === 'all') return [];
-    const list = getHotelsForDate(travelPlan.spots, selectedDate);
-    return list.filter((s) => {
-      if (categoryFilter !== 'all' && s.category !== categoryFilter) return false;
+    return getStartingHotelsForDate(travelPlan.spots, selectedDate).filter((s) => {
+      if (!matchesCategory(s)) return false;
       if (hidePast && isSpotPast(s, nowMs)) return false;
       return true;
     });
-  }, [travelPlan.spots, selectedDate, categoryFilter, hidePast, nowMs]);
+  }, [travelPlan.spots, selectedDate, selectedCategories, hidePast, nowMs]);
+
+  const endingHotelsForDate = useMemo(() => {
+    if (selectedDate === 'all') return [];
+    return getEndingHotelsForDate(travelPlan.spots, selectedDate).filter((s) => {
+      if (!matchesCategory(s)) return false;
+      if (hidePast && isSpotPast(s, nowMs)) return false;
+      return true;
+    });
+  }, [travelPlan.spots, selectedDate, selectedCategories, hidePast, nowMs]);
 
   const spotsForSelectedDate = useMemo(() => {
     if (selectedDate === 'all') return [];
-    const list = getSpotsForDate(travelPlan.spots, selectedDate);
-    return list.filter((s) => {
-      if (categoryFilter !== 'all' && s.category !== categoryFilter) return false;
+    return getSpotsForDate(travelPlan.spots, selectedDate).filter((s) => {
+      if (!matchesCategory(s)) return false;
       if (hidePast && isSpotPast(s, nowMs)) return false;
       return true;
     });
-  }, [travelPlan.spots, selectedDate, categoryFilter, hidePast, nowMs]);
+  }, [travelPlan.spots, selectedDate, selectedCategories, hidePast, nowMs]);
 
   const allFilteredSpots = useMemo(() => {
     const filtered = travelPlan.spots.filter((s) => {
-      if (categoryFilter !== 'all' && s.category !== categoryFilter) return false;
+      if (!matchesCategory(s)) return false;
       if (hidePast && isSpotPast(s, nowMs)) return false;
       return true;
     });
     return sortSpots(filtered, sortBy);
-  }, [travelPlan.spots, categoryFilter, hidePast, sortBy, nowMs]);
+  }, [travelPlan.spots, selectedCategories, hidePast, sortBy, nowMs]);
 
-  // Ordered stops for Selected Date map route: Hotels -> chronological stops
+  // Ordered stops for Selected Date map route: Starting hotels -> Day spots -> Ending hotels (deduped)
   const orderedDateSpots = useMemo(() => {
     if (selectedDate === 'all') return allFilteredSpots;
-    return [...hotelsForSelectedDate, ...spotsForSelectedDate];
-  }, [selectedDate, hotelsForSelectedDate, spotsForSelectedDate, allFilteredSpots]);
-
-  // Default direction picker values to hotel -> first spot
-  useEffect(() => {
-    if (!showDirections) return;
-    const pool = orderedDateSpots.length > 0 ? orderedDateSpots : travelPlan.spots;
-    if (!dirFromId && pool.length > 0) {
-      setDirFromId(pool[0].id);
+    const seen = new Set<string>();
+    const combined: TravelSpot[] = [];
+    for (const s of [...startingHotelsForDate, ...spotsForSelectedDate, ...endingHotelsForDate]) {
+      if (!seen.has(s.id)) {
+        seen.add(s.id);
+        combined.push(s);
+      }
     }
-    if (!dirToId && pool.length > 1) {
-      setDirToId(pool[1].id);
-    }
-  }, [showDirections, orderedDateSpots, travelPlan.spots, dirFromId, dirToId]);
+    return combined;
+  }, [selectedDate, startingHotelsForDate, spotsForSelectedDate, endingHotelsForDate, allFilteredSpots]);
 
-  const dirFromSpot = travelPlan.spots.find((s) => s.id === dirFromId);
-  const dirToSpot = travelPlan.spots.find((s) => s.id === dirToId);
-  const directionsUrl =
+  const dirFromSpot = dirFromId ? travelPlan.spots.find((s) => s.id === dirFromId) : undefined;
+  const dirToSpot = dirToId ? travelPlan.spots.find((s) => s.id === dirToId) : undefined;
+  const routeUrl =
     dirFromSpot && dirToSpot && dirFromSpot.id !== dirToSpot.id
-      ? buildGoogleMapsDirectionsUrl(dirFromSpot, dirToSpot, dirMode)
+      ? buildGoogleMapsDirectionsUrl(dirFromSpot, dirToSpot, 'transit')
       : null;
 
-  function renderSpotCard(spot: TravelSpot, options?: { isHotelBanner?: boolean; dayDate?: string }) {
+  function handleRouteButtonClick(spotId: string) {
+    if (!dirFromId) {
+      setDirFromId(spotId);
+      setDirToId(null);
+      return;
+    }
+    if (spotId === dirFromId) {
+      // Clicking "Go from ..." again clears origin so user can pick another start
+      setDirFromId(null);
+      setDirToId(null);
+      return;
+    }
+    if (spotId === dirToId) {
+      // Clicking "... to here" again clears destination so user can pick another end
+      setDirToId(null);
+      return;
+    }
+    setDirToId(spotId);
+  }
+
+  function renderSpotCard(
+    spot: TravelSpot,
+    options?: { sectionRole?: 'start' | 'end' | 'day'; dayDate?: string }
+  ) {
     const meta = CATEGORY_META[spot.category];
     const past = isSpotPast(spot, nowMs);
+    const isOrigin = dirFromId === spot.id;
+    const isDest = dirToId === spot.id;
     const isSelected = selectedSpotId === spot.id || highlightedSpotId === spot.id;
     const tzShort = getTimeZoneShortLabel(spot.timeZone, nowMs);
     const hotelBadges =
@@ -196,13 +250,29 @@ export const TravelPlanner: React.FC<TravelPlannerProps> = ({
           }${spot.checkOutTime ? ` ${spot.checkOutTime}` : ''}`
         : `${spot.time ? `${spot.time}${spot.endTime ? `–${spot.endTime}` : ''}` : 'Anytime'}`;
 
+    const routeBtnLabel = !isPickingRoute
+      ? 'Go from ...'
+      : isOrigin
+      ? 'Go from ...'
+      : '... to here';
+
+    const routeBtnClass = isOrigin
+      ? 'btn btn-primary btn-sm'
+      : isDest
+      ? 'btn btn-secondary btn-sm is-route-dest'
+      : 'btn btn-secondary btn-sm';
+
     return (
       <article
-        key={`${options?.dayDate ?? 'all'}-${spot.id}`}
+        key={`${options?.sectionRole ?? 'all'}-${options?.dayDate ?? 'all'}-${spot.id}`}
         id={`spot-${spot.id}`}
-        className={`spot-card ${options?.isHotelBanner ? 'hotel-start-card' : ''} ${
-          past ? 'is-past' : ''
-        } ${isSelected ? 'is-selected' : ''}`}
+        className={`spot-card ${
+          options?.sectionRole === 'start' || options?.sectionRole === 'end'
+            ? 'hotel-start-card'
+            : ''
+        } ${past ? 'is-past' : ''} ${isSelected ? 'is-selected' : ''} ${
+          isOrigin ? 'is-route-origin' : ''
+        } ${isDest ? 'is-route-dest-card' : ''}`}
         onClick={() => setSelectedSpotId(spot.id)}
       >
         <div className="spot-card-top">
@@ -226,9 +296,7 @@ export const TravelPlanner: React.FC<TravelPlannerProps> = ({
             <div className="spot-location">
               <span aria-hidden="true">📍</span> {spot.location}
             </div>
-            {spot.address && (
-              <div className="spot-subtext">{spot.address}</div>
-            )}
+            {spot.address && <div className="spot-subtext">{spot.address}</div>}
             {spot.phone && (
               <div className="spot-subtext mono">
                 <a
@@ -286,48 +354,69 @@ export const TravelPlanner: React.FC<TravelPlannerProps> = ({
         )}
 
         <div className="spot-card-actions" onClick={(e) => e.stopPropagation()}>
-          <a
-            href={buildGoogleMapsSearchUrl(spot)}
-            target="_blank"
-            rel="noreferrer"
-            className="btn btn-ghost btn-sm"
-          >
-            Google Maps ↗
-          </a>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={() => {
-              setEditingSpot(spot);
-              setShowSpotModal(true);
-            }}
-          >
-            Edit
-          </button>
-          <button
-            type="button"
-            className="btn btn-danger-ghost btn-sm"
-            onClick={() => {
-              if (window.confirm(`Delete "${spot.title}"?`)) {
-                onDeleteSpot(spot.id);
+          <div className="spot-card-actions-left">
+            <button
+              type="button"
+              className={routeBtnClass}
+              onClick={() => handleRouteButtonClick(spot.id)}
+              title={
+                isOrigin
+                  ? 'Click to change starting location'
+                  : isDest
+                  ? 'Click to change destination'
+                  : isPickingRoute
+                  ? 'Set as destination'
+                  : 'Set as starting location for Google Maps directions'
               }
-            }}
-          >
-            Delete
-          </button>
+            >
+              {routeBtnLabel}
+            </button>
+          </div>
+
+          {!isPickingRoute && (
+            <div className="spot-card-actions-right">
+              <a
+                href={buildGoogleMapsSearchUrl(spot)}
+                target="_blank"
+                rel="noreferrer"
+                className="btn btn-ghost btn-sm"
+              >
+                Google Maps ↗
+              </a>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  setEditingSpot(spot);
+                  setShowSpotModal(true);
+                }}
+              >
+                Edit
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger-ghost btn-sm"
+                onClick={() => {
+                  if (window.confirm(`Delete "${spot.title}"?`)) {
+                    onDeleteSpot(spot.id);
+                  }
+                }}
+              >
+                Delete
+              </button>
+            </div>
+          )}
         </div>
       </article>
     );
   }
 
   const defaultModalDate =
-    selectedDate !== 'all'
-      ? selectedDate
-      : travelPlan.startDate || todayIso;
+    selectedDate !== 'all' ? selectedDate : travelPlan.startDate || todayIso;
 
   return (
     <div className="travel-workspace">
-      {/* Date Strip */}
+      {/* Date Strip & Controls */}
       <div className="card" style={{ padding: '12px 14px' }}>
         <div className="date-strip" role="tablist" aria-label="Trip days">
           <button
@@ -376,60 +465,9 @@ export const TravelPlanner: React.FC<TravelPlannerProps> = ({
           })}
         </div>
 
-        {/* Controls Row */}
+        {/* Controls Row: + Add Spot left-most */}
         <div className="travel-controls">
           <div className="travel-controls-left">
-            <div className="segmented">
-              <button
-                type="button"
-                className={`segmented-btn ${sortBy === 'date' ? 'active' : ''}`}
-                onClick={() => setSortBy('date')}
-              >
-                Sort: Date
-              </button>
-              <button
-                type="button"
-                className={`segmented-btn ${sortBy === 'category' ? 'active' : ''}`}
-                onClick={() => setSortBy('category')}
-              >
-                Sort: Category
-              </button>
-            </div>
-
-            <select
-              aria-label="Filter by category"
-              className="select input-sm"
-              style={{ width: 'auto' }}
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value as TravelCategory | 'all')}
-            >
-              <option value="all">All Categories</option>
-              {TRAVEL_CATEGORIES.map((cat) => (
-                <option key={cat} value={cat}>
-                  {CATEGORY_META[cat].icon} {CATEGORY_META[cat].label}
-                </option>
-              ))}
-            </select>
-
-            <label className="hide-past-toggle">
-              <input
-                type="checkbox"
-                checked={hidePast}
-                onChange={(e) => setHidePast(e.target.checked)}
-              />
-              <span>Hide past</span>
-            </label>
-          </div>
-
-          <div className="travel-controls-right">
-            <button
-              type="button"
-              className={`btn btn-secondary btn-sm ${showDirections ? 'is-active-btn' : ''}`}
-              onClick={() => setShowDirections((v) => !v)}
-              disabled={travelPlan.spots.length < 2}
-            >
-              🧭 Directions
-            </button>
             <button
               id="btn-add-spot"
               type="button"
@@ -441,77 +479,109 @@ export const TravelPlanner: React.FC<TravelPlannerProps> = ({
             >
               + Add Spot
             </button>
+
+            {selectedDate === 'all' && (
+              <div className="segmented">
+                <button
+                  type="button"
+                  className={`segmented-btn ${sortBy === 'date' ? 'active' : ''}`}
+                  onClick={() => setSortBy('date')}
+                >
+                  Sort: Date
+                </button>
+                <button
+                  type="button"
+                  className={`segmented-btn ${sortBy === 'category' ? 'active' : ''}`}
+                  onClick={() => setSortBy('category')}
+                >
+                  Sort: Category
+                </button>
+              </div>
+            )}
+
+            <label className="hide-past-toggle">
+              <input
+                type="checkbox"
+                checked={hidePast}
+                onChange={(e) => setHidePast(e.target.checked)}
+              />
+              <span>Hide past</span>
+            </label>
           </div>
         </div>
 
-        {showDirections && travelPlan.spots.length >= 2 && (
-          <div className="directions-bar">
-            <select
-              className="select input-sm"
-              aria-label="Directions origin"
-              value={dirFromId}
-              onChange={(e) => setDirFromId(e.target.value)}
-            >
-              {travelPlan.spots.map((s) => (
-                <option key={s.id} value={s.id}>
-                  From: {s.title}
-                </option>
-              ))}
-            </select>
-            <select
-              className="select input-sm"
-              aria-label="Directions destination"
-              value={dirToId}
-              onChange={(e) => setDirToId(e.target.value)}
-            >
-              {travelPlan.spots.map((s) => (
-                <option key={s.id} value={s.id}>
-                  To: {s.title}
-                </option>
-              ))}
-            </select>
-            <select
-              className="select input-sm"
-              aria-label="Travel mode"
-              value={dirMode}
-              onChange={(e) => setDirMode(e.target.value as TravelMode)}
-            >
-              <option value="transit">Transit</option>
-              <option value="walking">Walking</option>
-              <option value="driving">Driving</option>
-              <option value="bicycling">Cycling</option>
-            </select>
-            {directionsUrl ? (
-              <a
-                href={directionsUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="btn btn-primary btn-sm"
+        {/* Multi-select Category Filter Chips */}
+        <div className="cat-filter-row" role="group" aria-label="Filter categories">
+          <button
+            type="button"
+            className={`cat-filter-chip ${selectedCategories.length === 0 ? 'active' : ''}`}
+            onClick={() => setSelectedCategories([])}
+          >
+            All
+          </button>
+          {TRAVEL_CATEGORIES.map((cat) => {
+            const meta = CATEGORY_META[cat];
+            const active = selectedCategories.includes(cat);
+            return (
+              <button
+                key={cat}
+                type="button"
+                aria-pressed={active}
+                className={`cat-filter-chip ${active ? 'active' : ''}`}
+                style={
+                  active
+                    ? { background: meta.bg, borderColor: meta.color, color: meta.color }
+                    : undefined
+                }
+                onClick={() => toggleCategory(cat)}
               >
-                Open Google Maps ↗
-              </a>
-            ) : (
-              <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                Pick two different spots
-              </span>
-            )}
-          </div>
-        )}
+                <span aria-hidden="true">{meta.icon}</span>
+                <span>{meta.shortLabel}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Side-by-side List + Sticky Map */}
       <div className="travel-layout">
         <div className="stack">
-          {selectedDate !== 'all' && sortBy === 'date' ? (
+          {hasCompleteRoute && dirFromSpot && dirToSpot ? (
+            <section className="card" style={{ padding: '14px' }}>
+              <div className="route-selected-header">
+                <h3 className="travel-section-label" style={{ margin: 0 }}>
+                  Selected Route (Public Transport)
+                </h3>
+                {routeUrl && (
+                  <a
+                    id="btn-open-route-gmaps"
+                    href={routeUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn btn-primary btn-sm"
+                  >
+                    Open Route in Google Map ↗
+                  </a>
+                )}
+              </div>
+              <div className="stack" style={{ gap: '10px', marginTop: '10px' }}>
+                {renderSpotCard(dirFromSpot)}
+                {renderSpotCard(dirToSpot)}
+              </div>
+              <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '10px' }}>
+                Click <strong>Go from ...</strong> or <strong>... to here</strong> again to pick a different location.
+              </div>
+            </section>
+          ) : selectedDate !== 'all' ? (
             <>
-              {hotelsForSelectedDate.length > 0 && (
+              {startingHotelsForDate.length > 0 && (
                 <section className="card" style={{ padding: '14px' }}>
                   <h3 className="travel-section-label">
-                    Starting Location · Hotel / Hostel ({hotelsForSelectedDate.length})
+                    Starting Location · Hotel / Hostel ({startingHotelsForDate.length})
                   </h3>
                   <div className="stack" style={{ gap: '8px' }}>
-                    {hotelsForSelectedDate.map((h) =>
-                      renderSpotCard(h, { isHotelBanner: true, dayDate: selectedDate })
+                    {startingHotelsForDate.map((h) =>
+                      renderSpotCard(h, { sectionRole: 'start', dayDate: selectedDate })
                     )}
                   </div>
                 </section>
@@ -527,20 +597,34 @@ export const TravelPlanner: React.FC<TravelPlannerProps> = ({
                   </div>
                 ) : (
                   <div className="stack" style={{ gap: '10px' }}>
-                    {spotsForSelectedDate.map((s) => renderSpotCard(s))}
+                    {spotsForSelectedDate.map((s) =>
+                      renderSpotCard(s, { sectionRole: 'day', dayDate: selectedDate })
+                    )}
                   </div>
                 )}
               </section>
+
+              {endingHotelsForDate.length > 0 && (
+                <section className="card" style={{ padding: '14px' }}>
+                  <h3 className="travel-section-label">
+                    Ending Location · Hotel / Hostel ({endingHotelsForDate.length})
+                  </h3>
+                  <div className="stack" style={{ gap: '8px' }}>
+                    {endingHotelsForDate.map((h) =>
+                      renderSpotCard(h, { sectionRole: 'end', dayDate: selectedDate })
+                    )}
+                  </div>
+                </section>
+              )}
             </>
           ) : (
             <section className="card" style={{ padding: '14px' }}>
               <h3 className="travel-section-label">
-                {selectedDate === 'all' ? 'All Saved Spots' : `Spots on ${selectedDate}`} (
-                {allFilteredSpots.length})
+                All Saved Spots ({allFilteredSpots.length})
               </h3>
               {allFilteredSpots.length === 0 ? (
                 <div className="empty-state">
-                  No travel spots match your filter. Tap <strong>+ Add Spot</strong> to get started.
+                  No spots match your filter. Tap <strong>+ Add Spot</strong> to get started.
                 </div>
               ) : sortBy === 'category' ? (
                 <div className="stack" style={{ gap: '16px' }}>
@@ -571,9 +655,17 @@ export const TravelPlanner: React.FC<TravelPlannerProps> = ({
 
         <div className="travel-map-sticky">
           <TravelMap
-            spots={allFilteredSpots}
-            orderedDateSpots={orderedDateSpots}
-            mapScope={mapScope}
+            spots={
+              hasCompleteRoute && dirFromSpot && dirToSpot
+                ? [dirFromSpot, dirToSpot]
+                : allFilteredSpots
+            }
+            orderedDateSpots={
+              hasCompleteRoute && dirFromSpot && dirToSpot
+                ? [dirFromSpot, dirToSpot]
+                : orderedDateSpots
+            }
+            mapScope={hasCompleteRoute ? 'date' : mapScope}
             onChangeMapScope={setMapScope}
             selectedSpotId={selectedSpotId}
             onSelectSpot={(id) => {
