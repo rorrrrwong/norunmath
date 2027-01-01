@@ -145,7 +145,15 @@ export const TravelMap: React.FC<TravelMapProps> = ({
       });
 
       const legLabel =
-        entry.leg === 'start' ? ' [Depart]' : entry.leg === 'end' ? ' [Arrive]' : '';
+        entry.leg === 'start'
+          ? ' [Depart]'
+          : entry.leg === 'end'
+          ? ' [Arrive]'
+          : entry.leg === 'check-in'
+          ? ' [Check-in]'
+          : entry.leg === 'check-out'
+          ? ' [Check-out]'
+          : '';
       const timeMeta =
         mapScope === 'date'
           ? entry.displayTime
