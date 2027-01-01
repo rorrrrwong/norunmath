@@ -180,7 +180,6 @@ export const TravelPlanner: React.FC<TravelPlannerProps> = ({
       displayLat: spot.lat,
       displayLng: spot.lng,
       displayTimeZone: spot.timeZone,
-      displayGoogleMapsUrl: spot.googleMapsUrl,
     };
   }
 
