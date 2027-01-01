@@ -450,10 +450,10 @@ export function isSpotPast(spot: TravelSpot, nowMs: number = Date.now()): boolea
   return endRef < localNow.time;
 }
 
-export type TravelLeg = 'start' | 'end';
+export type TravelLeg = 'start' | 'end' | 'check-in' | 'check-out';
 
 export interface TravelDisplayEntry {
-  entryKey: string; // spot.id, or `${spot.id}:start` / `${spot.id}:end`
+  entryKey: string; // spot.id, or `${spot.id}:start` / `${spot.id}:end` / `${spot.id}:checkin` / `${spot.id}:checkout`
   sourceSpot: TravelSpot; // Original single record (used for Edit / Delete / Expense linking)
   leg?: TravelLeg;
   hasBothLegs: boolean;
@@ -469,6 +469,62 @@ export interface TravelDisplayEntry {
 }
 
 export function expandSpotForDisplay(spot: TravelSpot): TravelDisplayEntry[] {
+  if (spot.category === 'hotel') {
+    const ciDate = spot.checkInDate || spot.date;
+    const coDate = spot.checkOutDate || ciDate;
+    const hasSeparateCheckOut = Boolean(coDate && (coDate !== ciDate || spot.checkOutTime));
+
+    if (hasSeparateCheckOut) {
+      return [
+        {
+          entryKey: `${spot.id}:checkin`,
+          sourceSpot: spot,
+          leg: 'check-in',
+          hasBothLegs: true,
+          displayDate: ciDate,
+          displayTime: spot.checkInTime,
+          displayLocation: spot.location,
+          displayAddress: spot.address,
+          displayPhone: spot.phone,
+          displayLat: spot.lat,
+          displayLng: spot.lng,
+          displayTimeZone: spot.timeZone,
+        },
+        {
+          entryKey: `${spot.id}:checkout`,
+          sourceSpot: spot,
+          leg: 'check-out',
+          hasBothLegs: true,
+          displayDate: coDate,
+          displayTime: spot.checkOutTime,
+          displayLocation: spot.location,
+          displayAddress: spot.address,
+          displayPhone: spot.phone,
+          displayLat: spot.lat,
+          displayLng: spot.lng,
+          displayTimeZone: spot.timeZone,
+        },
+      ];
+    }
+
+    return [
+      {
+        entryKey: spot.id,
+        sourceSpot: spot,
+        leg: 'check-in',
+        hasBothLegs: false,
+        displayDate: ciDate,
+        displayTime: spot.checkInTime,
+        displayLocation: spot.location,
+        displayAddress: spot.address,
+        displayPhone: spot.phone,
+        displayLat: spot.lat,
+        displayLng: spot.lng,
+        displayTimeZone: spot.timeZone,
+      },
+    ];
+  }
+
   const hasStart = spot.location.trim().length > 0;
   const hasEnd = Boolean(spot.endLocation && spot.endLocation.trim().length > 0);
 
@@ -551,7 +607,7 @@ export function expandSpotForDisplay(spot: TravelSpot): TravelDisplayEntry[] {
       hasBothLegs: false,
       displayDate: getSpotPrimaryDate(spot),
       displayTime: getSpotPrimaryTime(spot) || undefined,
-      displayEndTime: spot.category === 'hotel' ? undefined : spot.endTime,
+      displayEndTime: spot.endTime,
       displayLocation: spot.location,
       displayAddress: spot.address,
       displayPhone: spot.phone,
@@ -569,7 +625,8 @@ function compareDisplayEntriesByTime(a: TravelDisplayEntry, b: TravelDisplayEntr
   if (!ta && tb) return 1;
   if (ta !== tb) return ta.localeCompare(tb);
   if (a.sourceSpot.id === b.sourceSpot.id && a.leg !== b.leg) {
-    return a.leg === 'start' ? -1 : 1;
+    if (a.leg === 'start' || a.leg === 'check-in') return -1;
+    return 1;
   }
   return a.sourceSpot.title.localeCompare(b.sourceSpot.title);
 }
@@ -598,12 +655,6 @@ export function expandEntriesForDate(
 ): TravelDisplayEntry[] {
   const out: TravelDisplayEntry[] = [];
   for (const spot of spots) {
-    if (spot.category === 'hotel') {
-      if ((spot.checkInDate || spot.date) === date) {
-        out.push(...expandSpotForDisplay(spot));
-      }
-      continue;
-    }
     for (const entry of expandSpotForDisplay(spot)) {
       if (entry.displayDate === date) {
         out.push(entry);
@@ -617,7 +668,7 @@ export function isDisplayEntryPast(
   entry: TravelDisplayEntry,
   nowMs: number = Date.now()
 ): boolean {
-  if (entry.sourceSpot.category === 'hotel') {
+  if (entry.sourceSpot.category === 'hotel' && !entry.leg) {
     return isSpotPast(entry.sourceSpot, nowMs);
   }
   const localNow = getLocalNowParts(entry.displayTimeZone, nowMs);
