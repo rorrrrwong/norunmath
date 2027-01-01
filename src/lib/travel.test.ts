@@ -158,6 +158,32 @@ describe('travel helpers', () => {
     expect(endOnlyLegs[0].hasBothLegs).toBe(false);
   });
 
+  it('expands multi-day hotels into separate check-in and check-out itinerary entries', () => {
+    const hotel = makeSpot({
+      id: 'h10',
+      title: 'Hotel Gracery',
+      category: 'hotel',
+      date: '2026-12-30',
+      checkInDate: '2026-12-30',
+      checkInTime: '15:00',
+      checkOutDate: '2027-01-01',
+      checkOutTime: '11:00',
+    });
+
+    const legs = expandSpotForDisplay(hotel);
+    expect(legs.map((l) => l.entryKey)).toEqual(['h10:checkin', 'h10:checkout']);
+    expect(legs[0].leg).toBe('check-in');
+    expect(legs[1].leg).toBe('check-out');
+
+    expect(expandEntriesForDate([hotel], '2026-12-30').map((e) => e.entryKey)).toEqual([
+      'h10:checkin',
+    ]);
+    expect(expandEntriesForDate([hotel], '2026-12-31')).toEqual([]);
+    expect(expandEntriesForDate([hotel], '2027-01-01').map((e) => e.entryKey)).toEqual([
+      'h10:checkout',
+    ]);
+  });
+
   it('sorts spots by time inside a date and by category globally', () => {
     const s1 = makeSpot({ id: '1', title: 'Dinner', category: 'food', date: '2026-12-31', time: '19:00' });
     const s2 = makeSpot({ id: '2', title: 'Museum', category: 'visit', date: '2026-12-31', time: '09:30' });
