@@ -232,4 +232,50 @@ describe('travel helpers', () => {
     expect(parsed?.lng).toBeCloseTo(139.7454329, 5);
     expect(parsed?.name).toBe('Tokyo Tower');
   });
+
+  it('prefers valid saved googleMapsUrl and forwards per-leg URLs', () => {
+    const shortUrl = 'https://maps.app.goo.gl/QG5Lmtw9x9xVP1RGA';
+    const endShortUrl = 'https://maps.app.goo.gl/EndPin12345';
+    const withSaved = makeSpot({
+      title: 'Ramen',
+      location: 'Ichiran',
+      googleMapsUrl: shortUrl,
+    });
+    expect(buildGoogleMapsSearchUrl(withSaved)).toBe(shortUrl);
+
+    const unsafe = makeSpot({
+      title: 'Bad',
+      location: 'Somewhere',
+      googleMapsUrl: 'javascript:alert(1)',
+    });
+    expect(buildGoogleMapsSearchUrl(unsafe)).toContain('https://www.google.com/maps/search/');
+
+    const travelSpot = makeSpot({
+      id: 'tr_url',
+      category: 'travel',
+      location: 'Station A',
+      googleMapsUrl: shortUrl,
+      endLocation: 'Station B',
+      endGoogleMapsUrl: endShortUrl,
+    });
+    const legs = expandSpotForDisplay(travelSpot);
+    expect(legs).toHaveLength(2);
+    expect(legs[0].displayGoogleMapsUrl).toBe(shortUrl);
+    expect(legs[1].displayGoogleMapsUrl).toBe(endShortUrl);
+
+    const hotel = makeSpot({
+      id: 'ht_url',
+      category: 'hotel',
+      location: 'Hotel X',
+      checkInDate: '2026-10-01',
+      checkInTime: '15:00',
+      checkOutDate: '2026-10-03',
+      checkOutTime: '11:00',
+      googleMapsUrl: shortUrl,
+    });
+    const hotelLegs = expandSpotForDisplay(hotel);
+    expect(hotelLegs).toHaveLength(2);
+    expect(hotelLegs[0].displayGoogleMapsUrl).toBe(shortUrl);
+    expect(hotelLegs[1].displayGoogleMapsUrl).toBe(shortUrl);
+  });
 });
