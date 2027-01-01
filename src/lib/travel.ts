@@ -872,6 +872,22 @@ export function isShortGoogleMapsUrl(rawUrl: string): boolean {
   }
 }
 
+export function isGoogleMapsUrl(rawUrl: string): boolean {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return false;
+  if (isShortGoogleMapsUrl(trimmed)) return true;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+    const host = parsed.hostname.toLowerCase();
+    const isGoogleDomain = /(^|\.)google\.[a-z]{2,3}(\.[a-z]{2})?$/.test(host);
+    if (!isGoogleDomain) return false;
+    return host.startsWith('maps.') || parsed.pathname.startsWith('/maps');
+  } catch {
+    return false;
+  }
+}
+
 export async function expandShortGoogleMapsUrl(rawUrl: string): Promise<string> {
   if (!MAPS_EXPANDER_URL) {
     throw new Error('Short URL expander is not configured yet.');
