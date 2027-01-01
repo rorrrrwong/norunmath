@@ -7,6 +7,7 @@ import {
   createSpotId,
   expandShortGoogleMapsUrl,
   getLocalNowParts,
+  isGoogleMapsUrl,
   isSafeHttpUrl,
   isShortGoogleMapsUrl,
   lookupTimeZone,
@@ -72,13 +73,15 @@ const LocationEditorSection: React.FC<LocationEditorSectionProps> = ({
   onChange,
   freshCoordsRef,
 }) => {
-  const [searchQuery, setSearchQuery] = useState('');
+  const [locationQuery, setLocationQuery] = useState('');
   const [searchResults, setSearchResults] = useState<PlaceSearchResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [isExpandingUrl, setIsExpandingUrl] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
-  const [gmapsUrl, setGmapsUrl] = useState('');
   const [tzLoading, setTzLoading] = useState(false);
+
+  const isUrlInput = isGoogleMapsUrl(locationQuery);
+  const isBusy = isSearching || isExpandingUrl;
 
   const localNowPreview = useMemo(() => {
     if (!value.timeZone) return null;
@@ -101,7 +104,7 @@ const LocationEditorSection: React.FC<LocationEditorSectionProps> = ({
   }
 
   async function handleSearchPlace() {
-    const q = searchQuery.trim() || value.location.trim() || fallbackTitle.trim();
+    const q = locationQuery.trim() || value.location.trim() || fallbackTitle.trim();
     if (!q) return;
     setIsSearching(true);
     setSearchError(null);
@@ -148,9 +151,10 @@ const LocationEditorSection: React.FC<LocationEditorSectionProps> = ({
   }
 
   async function handleParseGoogleMapsUrl() {
-    const raw = gmapsUrl.trim();
+    const raw = locationQuery.trim();
     if (!raw) return;
     setSearchError(null);
+    setSearchResults([]);
 
     let urlToParse = raw;
     if (isShortGoogleMapsUrl(raw)) {
@@ -227,7 +231,15 @@ const LocationEditorSection: React.FC<LocationEditorSectionProps> = ({
     } else if (nextLocation !== value.location || savedMapsUrl !== value.googleMapsUrl) {
       onChange({ ...value, location: nextLocation, googleMapsUrl: savedMapsUrl });
     }
-    setGmapsUrl('');
+    setLocationQuery('');
+  }
+
+  function handleSearchOrExtract() {
+    if (isGoogleMapsUrl(locationQuery)) {
+      void handleParseGoogleMapsUrl();
+    } else {
+      void handleSearchPlace();
+    }
   }
 
   const parsedLat =
@@ -259,7 +271,7 @@ const LocationEditorSection: React.FC<LocationEditorSectionProps> = ({
 
       <div className="field">
         <label className="field-label" htmlFor={`${prefix}-place-search`}>
-          Search Place (OpenStreetMap)
+          Search Place or Paste Google Maps URL
         </label>
         <div className="inline-add">
           <input
@@ -267,23 +279,29 @@ const LocationEditorSection: React.FC<LocationEditorSectionProps> = ({
             className="input input-sm"
             type="text"
             autoComplete="off"
-            placeholder="Search place name or address..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Place name, address, or Google Maps URL..."
+            value={locationQuery}
+            onChange={(e) => setLocationQuery(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault();
-                void handleSearchPlace();
+                handleSearchOrExtract();
               }
             }}
           />
           <button
             type="button"
             className="btn btn-secondary btn-sm"
-            onClick={() => void handleSearchPlace()}
-            disabled={isSearching}
+            onClick={handleSearchOrExtract}
+            disabled={isBusy}
           >
-            {isSearching ? 'Searching...' : 'Search'}
+            {isExpandingUrl
+              ? 'Expanding...'
+              : isSearching
+              ? 'Searching...'
+              : isUrlInput
+              ? 'Extract'
+              : 'Search'}
           </button>
         </div>
       </div>
@@ -303,31 +321,6 @@ const LocationEditorSection: React.FC<LocationEditorSectionProps> = ({
           ))}
         </div>
       )}
-
-      <div className="field">
-        <label className="field-label" htmlFor={`${prefix}-gmaps-url`}>
-          Or Paste Google Maps URL
-        </label>
-        <div className="inline-add">
-          <input
-            id={`${prefix}-gmaps-url`}
-            className="input input-sm"
-            type="url"
-            autoComplete="off"
-            placeholder="https://www.google.com/maps/place/..."
-            value={gmapsUrl}
-            onChange={(e) => setGmapsUrl(e.target.value)}
-          />
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            disabled={isExpandingUrl}
-            onClick={() => void handleParseGoogleMapsUrl()}
-          >
-            {isExpandingUrl ? 'Expanding...' : 'Extract'}
-          </button>
-        </div>
-      </div>
 
       {searchError && (
         <div style={{ fontSize: '0.78rem', color: 'var(--negative)' }}>{searchError}</div>
