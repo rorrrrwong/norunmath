@@ -7,6 +7,7 @@ import {
   createSpotId,
   expandShortGoogleMapsUrl,
   getLocalNowParts,
+  isSafeHttpUrl,
   isShortGoogleMapsUrl,
   lookupTimeZone,
   MAPS_EXPANDER_URL,
@@ -36,6 +37,7 @@ interface LocationFieldsState {
   latStr: string;
   lngStr: string;
   timeZone: string;
+  googleMapsUrl: string;
 }
 
 function addMinutes(hhmm: string, mins: number): string {
@@ -124,6 +126,7 @@ const LocationEditorSection: React.FC<LocationEditorSectionProps> = ({
       phone: place.phone ?? value.phone,
       latStr: place.lat.toFixed(6),
       lngStr: place.lng.toFixed(6),
+      googleMapsUrl: '',
     };
     onChange(nextState);
     if (onSuggestTitle && !fallbackTitle.trim()) {
@@ -179,6 +182,8 @@ const LocationEditorSection: React.FC<LocationEditorSectionProps> = ({
       return;
     }
 
+    const savedMapsUrl = isSafeHttpUrl(raw) ? raw : value.googleMapsUrl;
+
     let nextLocation = value.location;
     if (parsed.name && !nextLocation.trim()) {
       nextLocation = parsed.name;
@@ -195,6 +200,7 @@ const LocationEditorSection: React.FC<LocationEditorSectionProps> = ({
         location: nextLocation,
         latStr: lat.toFixed(6),
         lngStr: lng.toFixed(6),
+        googleMapsUrl: savedMapsUrl,
       };
       onChange(baseNext);
       freshCoordsRef.current = true;
@@ -218,8 +224,8 @@ const LocationEditorSection: React.FC<LocationEditorSectionProps> = ({
         phone: !baseNext.phone.trim() && rev?.phone ? rev.phone : baseNext.phone,
         timeZone: detectedTz ?? baseNext.timeZone,
       });
-    } else if (nextLocation !== value.location) {
-      onChange({ ...value, location: nextLocation });
+    } else if (nextLocation !== value.location || savedMapsUrl !== value.googleMapsUrl) {
+      onChange({ ...value, location: nextLocation, googleMapsUrl: savedMapsUrl });
     }
     setGmapsUrl('');
   }
@@ -238,6 +244,7 @@ const LocationEditorSection: React.FC<LocationEditorSectionProps> = ({
     address: value.address,
     lat: parsedLat,
     lng: parsedLng,
+    googleMapsUrl: value.googleMapsUrl || undefined,
   });
 
   const hasAddress = value.address.trim().length > 0;
@@ -496,6 +503,7 @@ export const TravelSpotModal: React.FC<TravelSpotModalProps> = ({
     latStr: typeof initialSpot?.lat === 'number' ? String(initialSpot.lat) : '',
     lngStr: typeof initialSpot?.lng === 'number' ? String(initialSpot.lng) : '',
     timeZone: initialSpot?.timeZone ?? '',
+    googleMapsUrl: initialSpot?.googleMapsUrl ?? '',
   });
 
   // End / arrival location state (category === 'travel')
@@ -506,6 +514,7 @@ export const TravelSpotModal: React.FC<TravelSpotModalProps> = ({
     latStr: typeof initialSpot?.endLat === 'number' ? String(initialSpot.endLat) : '',
     lngStr: typeof initialSpot?.endLng === 'number' ? String(initialSpot.endLng) : '',
     timeZone: initialSpot?.endTimeZone ?? '',
+    googleMapsUrl: initialSpot?.endGoogleMapsUrl ?? '',
   });
 
   const [notes, setNotes] = useState(initialSpot?.notes ?? '');
@@ -642,6 +651,7 @@ export const TravelSpotModal: React.FC<TravelSpotModalProps> = ({
       lat: startResolved.lat,
       lng: startResolved.lng,
       timeZone: startResolved.timeZone,
+      googleMapsUrl: startLoc.googleMapsUrl.trim() || undefined,
       endDate: category === 'travel' && endDate && endDate !== date ? endDate : undefined,
       endLocation: category === 'travel' ? trimmedEndLoc || undefined : undefined,
       endAddress: category === 'travel' ? endLoc.address.trim() || undefined : undefined,
@@ -649,6 +659,8 @@ export const TravelSpotModal: React.FC<TravelSpotModalProps> = ({
       endLat: category === 'travel' ? endResolved.lat : undefined,
       endLng: category === 'travel' ? endResolved.lng : undefined,
       endTimeZone: category === 'travel' ? endResolved.timeZone : undefined,
+      endGoogleMapsUrl:
+        category === 'travel' ? endLoc.googleMapsUrl.trim() || undefined : undefined,
       notes: notes.trim() || undefined,
       linkedExpenseIds: linkedExpenseIds.length > 0 ? linkedExpenseIds : undefined,
       createdAt: initialSpot?.createdAt ?? nowIso,
