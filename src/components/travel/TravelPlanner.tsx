@@ -41,6 +41,7 @@ function toMapTarget(entry: TravelDisplayEntry): MapLocationTarget {
     address: entry.displayAddress,
     lat: entry.displayLat,
     lng: entry.displayLng,
+    googleMapsUrl: entry.displayGoogleMapsUrl,
   };
 }
 
@@ -180,6 +181,7 @@ export const TravelPlanner: React.FC<TravelPlannerProps> = ({
       displayLat: spot.lat,
       displayLng: spot.lng,
       displayTimeZone: spot.timeZone,
+      displayGoogleMapsUrl: spot.googleMapsUrl,
     };
   }
 
