@@ -13,6 +13,7 @@ import {
   getStartingHotelsForDate,
   isDateOutsideTripRange,
   isDisplayEntryPast,
+  isGoogleMapsUrl,
   isShortGoogleMapsUrl,
   isSpotPast,
   parseGoogleMapsUrl,
@@ -277,5 +278,17 @@ describe('travel helpers', () => {
     expect(hotelLegs).toHaveLength(2);
     expect(hotelLegs[0].displayGoogleMapsUrl).toBe(shortUrl);
     expect(hotelLegs[1].displayGoogleMapsUrl).toBe(shortUrl);
+  });
+
+  it('detects Google Maps URLs vs plain search keywords', () => {
+    expect(isGoogleMapsUrl('https://maps.app.goo.gl/QG5Lmtw9x9xVP1RGA')).toBe(true);
+    expect(isGoogleMapsUrl('https://goo.gl/maps/abc123')).toBe(true);
+    expect(isGoogleMapsUrl('https://www.google.com/maps/place/Tokyo+Tower')).toBe(true);
+    expect(isGoogleMapsUrl('https://maps.google.com/?q=35.6585,139.7454')).toBe(true);
+    expect(isGoogleMapsUrl('https://www.google.co.jp/maps/search/ramen')).toBe(true);
+    expect(isGoogleMapsUrl('Tokyo Tower')).toBe(false);
+    expect(isGoogleMapsUrl('Shinjuku Station, Tokyo')).toBe(false);
+    expect(isGoogleMapsUrl('https://example.com/maps/place/test')).toBe(false);
+    expect(isGoogleMapsUrl('')).toBe(false);
   });
 });
