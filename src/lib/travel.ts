@@ -466,6 +466,7 @@ export interface TravelDisplayEntry {
   displayLat?: number;
   displayLng?: number;
   displayTimeZone?: string;
+  displayGoogleMapsUrl?: string;
 }
 
 export function expandSpotForDisplay(spot: TravelSpot): TravelDisplayEntry[] {
@@ -489,6 +490,7 @@ export function expandSpotForDisplay(spot: TravelSpot): TravelDisplayEntry[] {
           displayLat: spot.lat,
           displayLng: spot.lng,
           displayTimeZone: spot.timeZone,
+          displayGoogleMapsUrl: spot.googleMapsUrl,
         },
         {
           entryKey: `${spot.id}:checkout`,
@@ -503,6 +505,7 @@ export function expandSpotForDisplay(spot: TravelSpot): TravelDisplayEntry[] {
           displayLat: spot.lat,
           displayLng: spot.lng,
           displayTimeZone: spot.timeZone,
+          displayGoogleMapsUrl: spot.googleMapsUrl,
         },
       ];
     }
@@ -521,6 +524,7 @@ export function expandSpotForDisplay(spot: TravelSpot): TravelDisplayEntry[] {
         displayLat: spot.lat,
         displayLng: spot.lng,
         displayTimeZone: spot.timeZone,
+        displayGoogleMapsUrl: spot.googleMapsUrl,
       },
     ];
   }
@@ -544,6 +548,7 @@ export function expandSpotForDisplay(spot: TravelSpot): TravelDisplayEntry[] {
           displayLat: spot.lat,
           displayLng: spot.lng,
           displayTimeZone: spot.timeZone,
+          displayGoogleMapsUrl: spot.googleMapsUrl,
         },
         {
           entryKey: `${spot.id}:end`,
@@ -558,6 +563,7 @@ export function expandSpotForDisplay(spot: TravelSpot): TravelDisplayEntry[] {
           displayLat: spot.endLat,
           displayLng: spot.endLng,
           displayTimeZone: spot.endTimeZone || spot.timeZone,
+          displayGoogleMapsUrl: spot.endGoogleMapsUrl,
         },
       ];
     }
@@ -577,6 +583,7 @@ export function expandSpotForDisplay(spot: TravelSpot): TravelDisplayEntry[] {
           displayLat: spot.endLat,
           displayLng: spot.endLng,
           displayTimeZone: spot.endTimeZone || spot.timeZone,
+          displayGoogleMapsUrl: spot.endGoogleMapsUrl,
         },
       ];
     }
@@ -596,6 +603,7 @@ export function expandSpotForDisplay(spot: TravelSpot): TravelDisplayEntry[] {
         displayLat: spot.lat,
         displayLng: spot.lng,
         displayTimeZone: spot.timeZone,
+        displayGoogleMapsUrl: spot.googleMapsUrl,
       },
     ];
   }
@@ -614,6 +622,7 @@ export function expandSpotForDisplay(spot: TravelSpot): TravelDisplayEntry[] {
       displayLat: spot.lat,
       displayLng: spot.lng,
       displayTimeZone: spot.timeZone,
+      displayGoogleMapsUrl: spot.googleMapsUrl,
     },
   ];
 }
@@ -685,8 +694,18 @@ export function isDisplayEntryPast(
 
 export type MapLocationTarget = Pick<
   TravelSpot,
-  'title' | 'location' | 'address' | 'lat' | 'lng'
+  'title' | 'location' | 'address' | 'lat' | 'lng' | 'googleMapsUrl'
 >;
+
+export function isSafeHttpUrl(rawUrl?: string): boolean {
+  if (!rawUrl) return false;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
 
 export function getSpotLocationQuery(spot: MapLocationTarget): string {
   if (typeof spot.lat === 'number' && typeof spot.lng === 'number') {
@@ -697,6 +716,9 @@ export function getSpotLocationQuery(spot: MapLocationTarget): string {
 }
 
 export function buildGoogleMapsSearchUrl(spot: MapLocationTarget): string {
+  if (spot.googleMapsUrl && isSafeHttpUrl(spot.googleMapsUrl)) {
+    return spot.googleMapsUrl.trim();
+  }
   let query = '';
   if (spot.location || spot.address || spot.title) {
     query = [spot.location || spot.title, spot.address].filter(Boolean).join(', ');
