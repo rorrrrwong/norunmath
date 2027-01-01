@@ -373,12 +373,13 @@ export const TravelPlanner: React.FC<TravelPlannerProps> = ({
           .filter((e): e is Expense => Boolean(e))
       : [];
 
-    // "Add plan after ...": show on Arrive for dual-location Travel, and on both Check-in & Check-out for hotels
+    // "Add plan after ...": hide on Staying at hotel banner; show on Arrive for dual-location Travel and on Check-in & Check-out
     const showAddAfter =
-      !entry.hasBothLegs ||
-      entry.leg === 'end' ||
-      entry.leg === 'check-in' ||
-      entry.leg === 'check-out';
+      options?.sectionRole !== 'end' &&
+      (!entry.hasBothLegs ||
+        entry.leg === 'end' ||
+        entry.leg === 'check-in' ||
+        entry.leg === 'check-out');
 
     const timeDisplay =
       spot.category === 'hotel' && !isHotelLeg
