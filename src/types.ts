@@ -67,6 +67,7 @@ export interface TravelSpot {
   lat?: number;
   lng?: number;
   timeZone?: string; // IANA timezone, e.g. 'Asia/Tokyo'
+  googleMapsUrl?: string; // Saved Google Maps link (short or full) from Extract
   // Optional arrival / end leg for category === 'travel'
   endDate?: string; // YYYY-MM-DD (defaults to `date` when unset)
   endLocation?: string;
@@ -75,6 +76,7 @@ export interface TravelSpot {
   endLat?: number;
   endLng?: number;
   endTimeZone?: string;
+  endGoogleMapsUrl?: string;
   notes?: string;
   linkedExpenseIds?: string[];
   createdAt: string;
