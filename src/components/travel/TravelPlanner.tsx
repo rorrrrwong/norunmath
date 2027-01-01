@@ -10,7 +10,6 @@ import {
   formatWeekdayShort,
   getDateRangeList,
   getEndingHotelsForDate,
-  getHotelBadgeForDate,
   getSpotPrimaryDate,
   getStartingHotelsForDate,
   getTimeZoneShortLabel,
@@ -117,22 +116,6 @@ export const TravelPlanner: React.FC<TravelPlannerProps> = ({
     return out;
   }, [travelPlan.spots]);
 
-  const entryByKey = useMemo(
-    () => new Map(allExpandedEntries.map((e) => [e.entryKey, e])),
-    [allExpandedEntries]
-  );
-
-  // Clear picking state if either picked leg disappeared
-  useEffect(() => {
-    if (dirFromKey && !entryByKey.has(dirFromKey)) {
-      setDirFromKey(null);
-      setDirToKey(null);
-    }
-    if (dirToKey && !entryByKey.has(dirToKey)) {
-      setDirToKey(null);
-    }
-  }, [entryByKey, dirFromKey, dirToKey]);
-
   // Jump to highlighted spot when navigating from an Expense card
   useEffect(() => {
     if (!highlightedSpotId) return;
@@ -181,10 +164,30 @@ export const TravelPlanner: React.FC<TravelPlannerProps> = ({
     );
   }
 
+  function toHotelBannerEntry(
+    spot: TravelSpot,
+    role: 'stayed' | 'staying',
+    dayDate: string
+  ): TravelDisplayEntry {
+    return {
+      entryKey: `${spot.id}:${role}`,
+      sourceSpot: spot,
+      hasBothLegs: false,
+      displayDate: dayDate,
+      displayLocation: spot.location,
+      displayAddress: spot.address,
+      displayPhone: spot.phone,
+      displayLat: spot.lat,
+      displayLng: spot.lng,
+      displayTimeZone: spot.timeZone,
+      displayGoogleMapsUrl: spot.googleMapsUrl,
+    };
+  }
+
   const startingHotelEntries = useMemo(() => {
     if (selectedDate === 'all') return [];
     return getStartingHotelsForDate(travelPlan.spots, selectedDate)
-      .flatMap((h) => expandSpotForDisplay(h))
+      .map((h) => toHotelBannerEntry(h, 'stayed', selectedDate))
       .filter((e) => {
         if (!matchesCategory(e.sourceSpot.category)) return false;
         if (hidePast && isDisplayEntryPast(e, nowMs)) return false;
@@ -195,7 +198,7 @@ export const TravelPlanner: React.FC<TravelPlannerProps> = ({
   const endingHotelEntries = useMemo(() => {
     if (selectedDate === 'all') return [];
     return getEndingHotelsForDate(travelPlan.spots, selectedDate)
-      .flatMap((h) => expandSpotForDisplay(h))
+      .map((h) => toHotelBannerEntry(h, 'staying', selectedDate))
       .filter((e) => {
         if (!matchesCategory(e.sourceSpot.category)) return false;
         if (hidePast && isDisplayEntryPast(e, nowMs)) return false;
@@ -221,13 +224,26 @@ export const TravelPlanner: React.FC<TravelPlannerProps> = ({
     return sortDisplayEntries(filtered, sortBy);
   }, [allExpandedEntries, selectedCategories, hidePast, sortBy, nowMs]);
 
-  // Ordered stops for Selected Date map route: Starting hotels -> Day entries -> Ending hotels (deduped)
+  // Ordered stops for Selected Date map route: Stayed at -> Day entries -> Staying at (deduped)
   const orderedDateEntries = useMemo(() => {
     if (selectedDate === 'all') return allFilteredEntries;
+    const daySpotIds = new Set(dayEntries.map((e) => e.sourceSpot.id));
     const seen = new Set<string>();
     const combined: TravelDisplayEntry[] = [];
-    for (const e of [...startingHotelEntries, ...dayEntries, ...endingHotelEntries]) {
+    for (const e of startingHotelEntries) {
+      if (!daySpotIds.has(e.sourceSpot.id) && !seen.has(e.entryKey)) {
+        seen.add(e.entryKey);
+        combined.push(e);
+      }
+    }
+    for (const e of dayEntries) {
       if (!seen.has(e.entryKey)) {
+        seen.add(e.entryKey);
+        combined.push(e);
+      }
+    }
+    for (const e of endingHotelEntries) {
+      if (!daySpotIds.has(e.sourceSpot.id) && !seen.has(e.entryKey)) {
         seen.add(e.entryKey);
         combined.push(e);
       }
@@ -235,8 +251,27 @@ export const TravelPlanner: React.FC<TravelPlannerProps> = ({
     return combined;
   }, [selectedDate, startingHotelEntries, dayEntries, endingHotelEntries, allFilteredEntries]);
 
-  const dirFromEntry = dirFromKey ? entryByKey.get(dirFromKey) : undefined;
-  const dirToEntry = dirToKey ? entryByKey.get(dirToKey) : undefined;
+  const routeEntryByKey = useMemo(() => {
+    const map = new Map<string, TravelDisplayEntry>();
+    for (const e of allExpandedEntries) map.set(e.entryKey, e);
+    for (const e of startingHotelEntries) map.set(e.entryKey, e);
+    for (const e of endingHotelEntries) map.set(e.entryKey, e);
+    return map;
+  }, [allExpandedEntries, startingHotelEntries, endingHotelEntries]);
+
+  // Clear picking state if either picked leg disappeared
+  useEffect(() => {
+    if (dirFromKey && !routeEntryByKey.has(dirFromKey)) {
+      setDirFromKey(null);
+      setDirToKey(null);
+    }
+    if (dirToKey && !routeEntryByKey.has(dirToKey)) {
+      setDirToKey(null);
+    }
+  }, [routeEntryByKey, dirFromKey, dirToKey]);
+
+  const dirFromEntry = dirFromKey ? routeEntryByKey.get(dirFromKey) : undefined;
+  const dirToEntry = dirToKey ? routeEntryByKey.get(dirToKey) : undefined;
   const routeUrl =
     dirFromEntry && dirToEntry && dirFromEntry.entryKey !== dirToEntry.entryKey
       ? buildGoogleMapsDirectionsUrl(toMapTarget(dirFromEntry), toMapTarget(dirToEntry), 'transit')
@@ -281,7 +316,12 @@ export const TravelPlanner: React.FC<TravelPlannerProps> = ({
     const refDate = dayDate || entry.displayDate || defaultModalDate;
     let refEndTime: string | undefined;
     if (spot.category === 'hotel') {
-      refEndTime = sectionRole === 'start' ? spot.checkOutTime || spot.checkInTime : spot.checkInTime;
+      if (entry.leg === 'check-in' || entry.leg === 'check-out') {
+        refEndTime = entry.displayTime;
+      } else {
+        refEndTime =
+          sectionRole === 'start' ? spot.checkOutTime || spot.checkInTime : spot.checkInTime;
+      }
     } else if (entry.hasBothLegs) {
       refEndTime = entry.displayTime;
     } else {
@@ -302,6 +342,8 @@ export const TravelPlanner: React.FC<TravelPlannerProps> = ({
   ) {
     const spot = entry.sourceSpot;
     const meta = CATEGORY_META[spot.category];
+    const isHotelBanner = options?.sectionRole === 'start' || options?.sectionRole === 'end';
+    const isHotelLeg = entry.leg === 'check-in' || entry.leg === 'check-out';
     const past = isDisplayEntryPast(entry, nowMs);
     const isOrigin = dirFromKey === entry.entryKey;
     const isDest = dirToKey === entry.entryKey;
@@ -309,26 +351,36 @@ export const TravelPlanner: React.FC<TravelPlannerProps> = ({
       selectedEntryKey === entry.entryKey ||
       highlightedSpotId === spot.id;
     const tzShort = getTimeZoneShortLabel(entry.displayTimeZone, nowMs);
-    const hotelBadges =
-      spot.category === 'hotel' && options?.dayDate
-        ? getHotelBadgeForDate(spot, options.dayDate)
-        : [];
-    const legBadge =
-      entry.leg === 'start' ? 'Depart' : entry.leg === 'end' ? 'Arrive' : null;
+    const legBadge = isHotelBanner
+      ? null
+      : entry.leg === 'start'
+      ? 'Depart'
+      : entry.leg === 'end'
+      ? 'Arrive'
+      : entry.leg === 'check-in'
+      ? 'Check-in'
+      : entry.leg === 'check-out'
+      ? 'Check-out'
+      : null;
 
-    // Linked expense chips: show on Depart only when dual-location Travel plan
-    const showLinkedExpenses = !entry.hasBothLegs || entry.leg === 'start';
+    // Linked expense chips: show on Depart / Check-in only when split into two cards
+    const showLinkedExpenses =
+      !entry.hasBothLegs || entry.leg === 'start' || entry.leg === 'check-in';
     const linked = showLinkedExpenses
       ? (spot.linkedExpenseIds ?? [])
           .map((id) => expenseById.get(id))
           .filter((e): e is Expense => Boolean(e))
       : [];
 
-    // "Add plan after ...": show on Arrive only when dual-location Travel plan
-    const showAddAfter = !entry.hasBothLegs || entry.leg === 'end';
+    // "Add plan after ...": show on Arrive for dual-location Travel, and on both Check-in & Check-out for hotels
+    const showAddAfter =
+      !entry.hasBothLegs ||
+      entry.leg === 'end' ||
+      entry.leg === 'check-in' ||
+      entry.leg === 'check-out';
 
     const timeDisplay =
-      spot.category === 'hotel'
+      spot.category === 'hotel' && !isHotelLeg
         ? `${spot.checkInDate || spot.date}${spot.checkInTime ? ` ${spot.checkInTime}` : ''} → ${
             spot.checkOutDate || spot.checkInDate || spot.date
           }${spot.checkOutTime ? ` ${spot.checkOutTime}` : ''}`
@@ -354,13 +406,11 @@ export const TravelPlanner: React.FC<TravelPlannerProps> = ({
       <article
         key={`${options?.sectionRole ?? 'all'}-${options?.dayDate ?? 'all'}-${entry.entryKey}`}
         id={`spot-${entry.entryKey}`}
-        className={`spot-card ${
-          options?.sectionRole === 'start' || options?.sectionRole === 'end'
-            ? 'hotel-start-card'
-            : ''
-        } ${past ? 'is-past' : ''} ${isSelected ? 'is-selected' : ''} ${
-          isOrigin ? 'is-route-origin' : ''
-        } ${isDest ? 'is-route-dest-card' : ''}`}
+        className={`spot-card ${isHotelBanner ? 'hotel-start-card' : ''} ${
+          past ? 'is-past' : ''
+        } ${isSelected ? 'is-selected' : ''} ${isOrigin ? 'is-route-origin' : ''} ${
+          isDest ? 'is-route-dest-card' : ''
+        }`}
         onClick={() => setSelectedEntryKey(entry.entryKey)}
       >
         <div className="spot-card-top">
@@ -377,18 +427,23 @@ export const TravelPlanner: React.FC<TravelPlannerProps> = ({
                 <span
                   className="badge"
                   style={{
-                    background: entry.leg === 'start' ? '#dbeafe' : '#d1fae5',
-                    color: entry.leg === 'start' ? '#1d4ed8' : '#047857',
+                    background:
+                      entry.leg === 'start'
+                        ? '#dbeafe'
+                        : entry.leg === 'end'
+                        ? '#d1fae5'
+                        : '#1f2937',
+                    color:
+                      entry.leg === 'start'
+                        ? '#1d4ed8'
+                        : entry.leg === 'end'
+                        ? '#047857'
+                        : '#fff',
                   }}
                 >
                   {legBadge}
                 </span>
               )}
-              {hotelBadges.map((b) => (
-                <span key={b} className="badge" style={{ background: '#1f2937', color: '#fff' }}>
-                  {b}
-                </span>
-              ))}
               {past && <span className="badge">Past</span>}
             </div>
             <div className="spot-title">{spot.title}</div>
@@ -410,7 +465,7 @@ export const TravelPlanner: React.FC<TravelPlannerProps> = ({
           </div>
 
           <div className="spot-time-col mono">
-            {selectedDate === 'all' && spot.category !== 'hotel' && (
+            {selectedDate === 'all' && (spot.category !== 'hotel' || isHotelLeg) && (
               <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
                 {entry.displayDate}
               </div>
@@ -424,7 +479,7 @@ export const TravelPlanner: React.FC<TravelPlannerProps> = ({
           </div>
         </div>
 
-        {spot.notes && (!entry.hasBothLegs || entry.leg === 'start') && (
+        {spot.notes && (!entry.hasBothLegs || entry.leg === 'start' || entry.leg === 'check-in') && (
           <div className="spot-notes">{spot.notes}</div>
         )}
 
@@ -689,7 +744,7 @@ export const TravelPlanner: React.FC<TravelPlannerProps> = ({
               {startingHotelEntries.length > 0 && (
                 <section className="card" style={{ padding: '14px' }}>
                   <h3 className="travel-section-label">
-                    Starting Location · Hotel / Hostel ({startingHotelEntries.length})
+                    Stayed at · Hotel / Hostel ({startingHotelEntries.length})
                   </h3>
                   <div className="stack" style={{ gap: '8px' }}>
                     {startingHotelEntries.map((h) =>
@@ -719,7 +774,7 @@ export const TravelPlanner: React.FC<TravelPlannerProps> = ({
               {endingHotelEntries.length > 0 && (
                 <section className="card" style={{ padding: '14px' }}>
                   <h3 className="travel-section-label">
-                    Ending Location · Hotel / Hostel ({endingHotelEntries.length})
+                    Staying at · Hotel / Hostel ({endingHotelEntries.length})
                   </h3>
                   <div className="stack" style={{ gap: '8px' }}>
                     {endingHotelEntries.map((h) =>
